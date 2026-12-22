@@ -195,19 +195,15 @@ object DemoDataSeeder {
             makePresetSession("demo_s_n4", p2.id, 1, "preset-quick-10", 1.0, 56.6, 6)
         )
 
-        val intakes = buildList {
-            for (i in 0..17) {
-                val dk = UnitFormatter.addDays(todayKey, -i.toLong())
-                if (i == 0) {
-                    add(IntakeLog("demo_i_r_0a", p1.id, dk, 420, true, id.ritmafit.app.model.MealType.BREAKFAST, "Oatmeal & telur rebus", 22.0, "${dk}T07:15:00Z"))
-                    add(IntakeLog("demo_i_r_0b", p1.id, dk, 640, true, id.ritmafit.app.model.MealType.LUNCH, "Nasi ayam bakar", 38.0, "${dk}T12:30:00Z"))
-                } else {
-                    val base = 1810 + ((i * 73) % 190) - 90
-                    add(IntakeLog("demo_i_r_${i}a", p1.id, dk, (base * 0.25).toInt(), true, id.ritmafit.app.model.MealType.BREAKFAST, "Sarapan protein", 20.0, "${dk}T07:20:00Z"))
-                    add(IntakeLog("demo_i_r_${i}b", p1.id, dk, (base * 0.40).toInt(), true, id.ritmafit.app.model.MealType.LUNCH, "Makan siang", 36.0, "${dk}T12:30:00Z"))
-                    add(IntakeLog("demo_i_r_${i}c", p1.id, dk, base - (base * 0.25).toInt() - (base * 0.40).toInt(), true, id.ritmafit.app.model.MealType.DINNER, "Makan malam", 28.0, "${dk}T19:00:00Z"))
-                }
-            }
+        val intakes = (0..17).map { i ->
+            val dk = UnitFormatter.addDays(todayKey, -i.toLong())
+            IntakeLog(
+                id = "demo_i_r_$i",
+                profileId = p1.id,
+                dateKey = dk,
+                kcal = 1810 + ((i * 73) % 190) - 90,
+                isDemo = true
+            )
         }
 
         val waterLogs = (0..6).map { i ->

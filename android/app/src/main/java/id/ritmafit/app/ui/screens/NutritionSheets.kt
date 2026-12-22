@@ -82,9 +82,33 @@ fun MealEditorSheetContent(
     Text(if (existing != null) "Edit Catatan Makan" else "Catat Kalori Makan", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
     Spacer(Modifier.height(10.dp))
 
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(MealType.BREAKFAST, MealType.LUNCH, MealType.DINNER, MealType.SNACK).forEach { mt ->
-            RfChip(mt.labelId, mealType == mt, accentPurple = true, onClick = { mealType = mt })
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(
+            MealType.BREAKFAST to "Sarapan",
+            MealType.LUNCH to "Siang",
+            MealType.DINNER to "Malam",
+            MealType.SNACK to "Camilan"
+        ).forEach { (mt, shortLabel) ->
+            val selected = mealType == mt
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 38.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (selected) RfColors.PurpleSoft else Color(0x0DFFFFFF))
+                    .border(1.dp, if (selected) Color(0x887C5CFF) else RfColors.BorderSubtle, RoundedCornerShape(999.dp))
+                    .clickable { mealType = mt }
+                    .padding(horizontal = 4.dp, vertical = 7.dp)
+            ) {
+                Text(
+                    text = shortLabel,
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (selected) Color(0xFFC4B5FD) else RfColors.TextSecondary,
+                    maxLines = 1
+                )
+            }
         }
     }
 
@@ -131,7 +155,7 @@ fun MealEditorSheetContent(
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Mis. Nasi goreng 520 kkal, telur 80 kkal", color = RfColors.TextMuted, fontSize = 12.5.sp) },
+            placeholder = { Text("Tempel teks ringkasan kalori di sini", color = RfColors.TextMuted, fontSize = 12.5.sp) },
             maxLines = 4,
             shape = RoundedCornerShape(12.dp),
             colors = OutlinedTextFieldDefaults.colors(
@@ -190,7 +214,7 @@ fun MealEditorSheetContent(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                placeholder = { Text("520", color = RfColors.TextMuted) },
+                placeholder = { Text("0", color = RfColors.TextMuted) },
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = RfColors.Orange,
@@ -211,7 +235,7 @@ fun MealEditorSheetContent(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                placeholder = { Text("28", color = RfColors.TextMuted) },
+                placeholder = { Text("0", color = RfColors.TextMuted) },
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = RfColors.Orange,
@@ -227,14 +251,14 @@ fun MealEditorSheetContent(
     Spacer(Modifier.height(8.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1.3f)) {
-            Text("Nama menu (ops.)", fontSize = 12.sp, color = RfColors.TextSecondary)
+            Text("Nama makanan (ops.)", fontSize = 12.sp, color = RfColors.TextSecondary)
             Spacer(Modifier.height(4.dp))
             OutlinedTextField(
                 value = label,
                 onValueChange = { label = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                placeholder = { Text("Nasi ayam bakar", color = RfColors.TextMuted) },
+                placeholder = { Text("Opsional", color = RfColors.TextMuted) },
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = RfColors.Orange,
@@ -264,26 +288,6 @@ fun MealEditorSheetContent(
                     unfocusedTextColor = RfColors.TextPrimary
                 )
             )
-        }
-    }
-
-    if (existing == null && metrics.recentMealTemplates.isNotEmpty()) {
-        Spacer(Modifier.height(10.dp))
-        EyebrowText("Menu Terbaru")
-        Spacer(Modifier.height(5.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            metrics.recentMealTemplates.take(6).forEach { tpl ->
-                RfChip(
-                    label = "${tpl.label.take(18)} • ${tpl.kcal}",
-                    selected = false,
-                    onClick = {
-                        label = tpl.label
-                        kcalText = tpl.kcal.toString()
-                        proteinText = tpl.proteinG?.let { String.format(Locale.US, "%.0f", it) }.orEmpty()
-                        mealType = tpl.mealType
-                    }
-                )
-            }
         }
     }
 

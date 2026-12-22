@@ -267,7 +267,7 @@ fun DailyNutritionCard(
                     }
                 }
             }
-        } else if (metrics.yesterdayMeals.isNotEmpty()) {
+        } else if (metrics.yesterdayMeals.any { !it.isDemo }) {
             Spacer(Modifier.height(10.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,

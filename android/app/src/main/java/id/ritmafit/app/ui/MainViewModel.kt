@@ -87,7 +87,6 @@ data class DashboardMetrics(
     val fourWeeksBurn: List<Pair<String, Int>>,
     val todayMeals: List<IntakeLog>,
     val yesterdayMeals: List<IntakeLog>,
-    val recentMealTemplates: List<IntakeLog>,
     val todayIntakeKcal: Int,
     val todayProteinG: Double,
     val todayBurnKcal: Int,
@@ -251,11 +250,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .filter { it.dateKey == today }
             .sortedWith(compareBy<IntakeLog> { it.mealType.ordinal }.thenBy { it.timestampIso })
         val yesterdayMeals = intakes.filter { it.dateKey == yesterday }
-        val recentTemplates = intakes
-            .filter { it.label.isNotBlank() && it.kcal > 0 }
-            .sortedByDescending { it.timestampIso.ifBlank { it.dateKey } }
-            .distinctBy { "${it.label.lowercase().trim()}_${it.kcal}" }
-            .take(8)
         val todayIntakeKcal = todayMeals.sumOf { it.kcal }
         val todayProteinG = todayMeals.mapNotNull { it.proteinG }.sum()
         val todayBurnKcal = workouts.filter { it.dateKey == today }.sumOf { it.kcal }
@@ -313,7 +307,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             fourWeeksBurn = bars,
             todayMeals = todayMeals,
             yesterdayMeals = yesterdayMeals,
-            recentMealTemplates = recentTemplates,
             todayIntakeKcal = todayIntakeKcal,
             todayProteinG = todayProteinG,
             todayBurnKcal = todayBurnKcal,
