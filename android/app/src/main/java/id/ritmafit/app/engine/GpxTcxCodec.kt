@@ -438,26 +438,55 @@ $trkpts
         return toCsv(headers, rows)
     }
 
+    fun exportIntakesCsv(intakes: List<IntakeLog>, profileName: String): String {
+        val headers = listOf("profil", "tanggal", "waktu_makan", "nama_menu", "kalori_kkal", "protein_g")
+        val rows = intakes
+            .sortedWith(compareByDescending<IntakeLog> { it.dateKey }.thenByDescending { it.timestampIso })
+            .map { log ->
+                listOf(
+                    profileName,
+                    log.dateKey,
+                    log.mealType.labelId,
+                    log.label,
+                    log.kcal.toString(),
+                    log.proteinG?.let { String.format(Locale.US, "%.1f", it) }.orEmpty()
+                )
+            }
+        return toCsv(headers, rows)
+    }
+
     fun exportDailySummaryCsv(
         points: List<WeightTrendEngine.TrendPoint>,
         workouts: List<WorkoutSession>,
         intakes: List<IntakeLog>,
-        profileName: String
+        profileName: String,
+        waterLogs: List<id.ritmafit.app.model.WaterLog> = emptyList(),
+        waistLogs: List<id.ritmafit.app.model.WaistLog> = emptyList()
     ): String {
-        val dates = (points.map { it.dateKey } + workouts.map { it.dateKey } + intakes.map { it.dateKey })
-            .toSortedSet()
+        val dates = (points.map { it.dateKey } +
+            workouts.map { it.dateKey } +
+            intakes.map { it.dateKey } +
+            waterLogs.map { it.dateKey } +
+            waistLogs.map { it.dateKey }).toSortedSet()
         val pByDate = points.associateBy { it.dateKey }
         val wByDate = workouts.groupBy { it.dateKey }
-        val iByDate = intakes.associateBy { it.dateKey }
+        val iByDate = intakes.groupBy { it.dateKey }
+        val waterByDate = waterLogs.associateBy { it.dateKey }
+        val waistByDate = waistLogs.groupBy { it.dateKey }.mapValues { (_, list) -> list.last().waistCm }
 
         val headers = listOf(
             "profil", "tanggal", "berat_kg", "ema7_kg", "sesi_latihan",
-            "durasi_menit", "jarak_km", "kalori_latihan_kkal", "asupan_kkal"
+            "durasi_menit", "jarak_km", "kalori_latihan_kkal", "asupan_kkal",
+            "protein_g", "air_ml", "pinggang_cm"
         )
         val rows = dates.map { dk ->
             val p = pByDate[dk]
             val ws = wByDate[dk].orEmpty()
-            val intake = iByDate[dk]
+            val dayIntakes = iByDate[dk].orEmpty()
+            val intakeSum = dayIntakes.sumOf { it.kcal }
+            val proteinSum = dayIntakes.mapNotNull { it.proteinG }.takeIf { it.isNotEmpty() }?.sum()
+            val waterMl = waterByDate[dk]?.amountMl
+            val waistCm = waistByDate[dk]
             listOf(
                 profileName, dk,
                 p?.let { String.format(Locale.US, "%.2f", it.weightKg) }.orEmpty(),
@@ -466,7 +495,10 @@ $trkpts
                 (ws.sumOf { it.durationSec } / 60).toString(),
                 String.format(Locale.US, "%.2f", ws.sumOf { it.distanceKm }),
                 ws.sumOf { it.kcal }.toString(),
-                intake?.kcal?.toString().orEmpty()
+                if (dayIntakes.isEmpty()) "" else intakeSum.toString(),
+                proteinSum?.let { String.format(Locale.US, "%.1f", it) }.orEmpty(),
+                waterMl?.toString().orEmpty(),
+                waistCm?.let { String.format(Locale.US, "%.1f", it) }.orEmpty()
             )
         }
         return toCsv(headers, rows)

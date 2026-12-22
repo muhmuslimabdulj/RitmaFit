@@ -195,15 +195,37 @@ object DemoDataSeeder {
             makePresetSession("demo_s_n4", p2.id, 1, "preset-quick-10", 1.0, 56.6, 6)
         )
 
-        val intakes = (0..17).map { i ->
-            IntakeLog(
-                id = "demo_i_r_$i",
+        val intakes = buildList {
+            for (i in 0..17) {
+                val dk = UnitFormatter.addDays(todayKey, -i.toLong())
+                if (i == 0) {
+                    add(IntakeLog("demo_i_r_0a", p1.id, dk, 420, true, id.ritmafit.app.model.MealType.BREAKFAST, "Oatmeal & telur rebus", 22.0, "${dk}T07:15:00Z"))
+                    add(IntakeLog("demo_i_r_0b", p1.id, dk, 640, true, id.ritmafit.app.model.MealType.LUNCH, "Nasi ayam bakar", 38.0, "${dk}T12:30:00Z"))
+                } else {
+                    val base = 1810 + ((i * 73) % 190) - 90
+                    add(IntakeLog("demo_i_r_${i}a", p1.id, dk, (base * 0.25).toInt(), true, id.ritmafit.app.model.MealType.BREAKFAST, "Sarapan protein", 20.0, "${dk}T07:20:00Z"))
+                    add(IntakeLog("demo_i_r_${i}b", p1.id, dk, (base * 0.40).toInt(), true, id.ritmafit.app.model.MealType.LUNCH, "Makan siang", 36.0, "${dk}T12:30:00Z"))
+                    add(IntakeLog("demo_i_r_${i}c", p1.id, dk, base - (base * 0.25).toInt() - (base * 0.40).toInt(), true, id.ritmafit.app.model.MealType.DINNER, "Makan malam", 28.0, "${dk}T19:00:00Z"))
+                }
+            }
+        }
+
+        val waterLogs = (0..6).map { i ->
+            val dk = UnitFormatter.addDays(todayKey, -i.toLong())
+            id.ritmafit.app.model.WaterLog(
+                id = "demo_wt_r_$i",
                 profileId = p1.id,
-                dateKey = UnitFormatter.addDays(todayKey, -i.toLong()),
-                kcal = 1810 + ((i * 73) % 190) - 90,
+                dateKey = dk,
+                amountMl = if (i == 0) 1250 else 1750 + (i % 3) * 250,
                 isDemo = true
             )
         }
+
+        val waistLogs = listOf(
+            id.ritmafit.app.model.WaistLog("demo_ws_r_1", p1.id, UnitFormatter.addDays(todayKey, -14), 86.5, "Pengukuran awal", true),
+            id.ritmafit.app.model.WaistLog("demo_ws_r_2", p1.id, UnitFormatter.addDays(todayKey, -7), 85.8, "", true),
+            id.ritmafit.app.model.WaistLog("demo_ws_r_3", p1.id, todayKey, 85.1, "Pagi sebelum sarapan", true)
+        )
 
         val schedules = listOf(
             WeeklySchedule("sched_${p1.id}", p1.id, ExerciseCatalog.defaultScheduleDays),
@@ -212,7 +234,7 @@ object DemoDataSeeder {
 
         return BackupPayload(
             app = "RitmaFit",
-            schemaVersion = 1,
+            schemaVersion = 2,
             exportedAtIso = UnitFormatter.nowIso(),
             activeProfileId = p1.id,
             hasDemoData = true,
@@ -221,7 +243,9 @@ object DemoDataSeeder {
             weightLogs = weightLogs,
             workouts = workouts,
             intakeLogs = intakes,
-            schedules = schedules
+            schedules = schedules,
+            waterLogs = waterLogs,
+            waistLogs = waistLogs
         )
     }
 

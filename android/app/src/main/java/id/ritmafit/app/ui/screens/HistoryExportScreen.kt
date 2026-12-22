@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.ritmafit.app.engine.SnapshotRange
 import id.ritmafit.app.engine.UnitFormatter
+import id.ritmafit.app.model.IntakeLog
 import id.ritmafit.app.model.WeightLog
 import id.ritmafit.app.model.WorkoutSession
 import id.ritmafit.app.ui.DashboardMetrics
@@ -54,6 +55,7 @@ import id.ritmafit.app.ui.theme.PrimaryOrangeButton
 import id.ritmafit.app.ui.theme.RfChip
 import id.ritmafit.app.ui.theme.RfColors
 import id.ritmafit.app.ui.theme.tabularStyle
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -78,6 +80,9 @@ fun HistoryExportScreen(
     onOpenWeightSheet: () -> Unit,
     onEditWeight: (WeightLog) -> Unit,
     onDeleteWeight: (WeightLog) -> Unit,
+    onOpenMealSheet: () -> Unit,
+    onEditMeal: (IntakeLog) -> Unit,
+    onDeleteMeal: (IntakeLog) -> Unit,
     onOpenManualWorkout: () -> Unit,
     onEditWorkout: (WorkoutSession) -> Unit,
     onDeleteWorkout: (WorkoutSession) -> Unit,
@@ -86,6 +91,7 @@ fun HistoryExportScreen(
     onImportJson: () -> Unit,
     onExportCsvWeights: () -> Unit,
     onExportCsvWorkouts: () -> Unit,
+    onExportCsvIntakes: () -> Unit,
     onExportCsvSummary: () -> Unit,
     onExportLatestGpx: () -> Unit,
     onExportJsonBackup: () -> Unit,
@@ -111,7 +117,8 @@ fun HistoryExportScreen(
                 RfChip("Grafik Tren", subView == 0, onClick = { onSelectSubView(0) })
                 RfChip("Sesi (${metrics.workouts.size})", subView == 1, onClick = { onSelectSubView(1) })
                 RfChip("Berat (${metrics.weightLogs.size})", subView == 2, onClick = { onSelectSubView(2) })
-                RfChip("Ekspor & Prompt", subView == 3, onClick = { onSelectSubView(3) })
+                RfChip("Makan (${metrics.intakeLogs.size})", subView == 3, onClick = { onSelectSubView(3) })
+                RfChip("Ekspor & Prompt", subView == 4, onClick = { onSelectSubView(4) })
             }
         }
 
@@ -177,7 +184,7 @@ fun HistoryExportScreen(
                 item(key = "quick_copy_link") {
                     PrimaryOrangeButton(
                         text = "Buka Salin Ringkasan Prompt",
-                        onClick = { onSelectSubView(3) },
+                        onClick = { onSelectSubView(4) },
                         leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, tint = Color.White) }
                     )
                 }
@@ -286,6 +293,72 @@ fun HistoryExportScreen(
                     }
                 }
             }
+            3 -> {
+                item(key = "add_meal") {
+                    PrimaryOrangeButton(text = "+ Catat Makan Baru", onClick = onOpenMealSheet)
+                }
+                val mealsByDay = metrics.intakeLogs.groupBy { it.dateKey }.toSortedMap(compareByDescending { it })
+                val waterByDay = metrics.waterLogs.associateBy { it.dateKey }
+                if (mealsByDay.isEmpty() && metrics.waterLogs.isEmpty()) {
+                    item(key = "no_meals") {
+                        BentoCard {
+                            Text("Belum ada catatan makan", fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
+                            Text("Ketuk + Catat Makan atau tempel ringkasan kalori dari hasil foto.", fontSize = 12.5.sp, color = RfColors.TextSecondary)
+                        }
+                    }
+                } else {
+                    mealsByDay.forEach { (dk, list) ->
+                        item(key = "meal_day_$dk") {
+                            val totalKcal = list.sumOf { it.kcal }
+                            val totalP = list.mapNotNull { it.proteinG }.sum()
+                            val waterMl = waterByDay[dk]?.amountMl ?: 0
+                            BentoCard(padding = 13.dp) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(UnitFormatter.formatShortDateId(dk), fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = RfColors.TextPrimary)
+                                    Text("$totalKcal kkal", style = tabularStyle(14f, FontWeight.SemiBold, RfColors.OrangeBright))
+                                }
+                                if (totalP > 0.0 || waterMl > 0) {
+                                    Spacer(Modifier.height(4.dp))
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        if (totalP > 0.0) MetricPill("Protein ${totalP.roundToInt()} g", RfColors.PurpleSoft, Color(0xFFC4B5FD))
+                                        if (waterMl > 0) MetricPill("Air $waterMl ml", Color(0x2260A5FA), Color(0xFF93C5FD))
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    list.sortedBy { it.mealType.ordinal }.forEach { m ->
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(11.dp))
+                                                .background(Color(0x09FFFFFF))
+                                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(m.label.ifBlank { m.mealType.labelId }, fontSize = 12.8.sp, color = RfColors.TextPrimary, fontWeight = FontWeight.Medium)
+                                                Text(
+                                                    buildString {
+                                                        append(m.mealType.labelId)
+                                                        if (m.proteinG != null) append(" • ${m.proteinG.roundToInt()}g P")
+                                                    },
+                                                    fontSize = 10.8.sp,
+                                                    color = RfColors.TextMuted
+                                                )
+                                            }
+                                            Text("${m.kcal} kkal", style = tabularStyle(12f, FontWeight.SemiBold, RfColors.TextSecondary))
+                                            Spacer(Modifier.width(8.dp))
+                                            MiniActionChip("Edit") { onEditMeal(m) }
+                                            Spacer(Modifier.width(4.dp))
+                                            MiniActionChip("Hapus", danger = true) { onDeleteMeal(m) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             else -> {
                 // Copy-to-Chat Snapshot Card
                 item(key = "copy_prompt") {
@@ -372,9 +445,11 @@ fun HistoryExportScreen(
                         }
                         Spacer(Modifier.height(9.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            IoTile("CSV Asupan Makan", "Menu, kkal, protein", onExportCsvIntakes, Modifier.weight(1f))
                             IoTile("CSV Ringkasan", "Gabungan harian", onExportCsvSummary, Modifier.weight(1f))
-                            IoTile("GPX Terbaru", "Sesi lari GPS", onExportLatestGpx, Modifier.weight(1f))
                         }
+                        Spacer(Modifier.height(9.dp))
+                        IoTile("GPX Terbaru", "Sesi lari GPS", onExportLatestGpx, Modifier.fillMaxWidth())
                     }
                 }
 
@@ -384,7 +459,7 @@ fun HistoryExportScreen(
                         EyebrowText("Cadangan Data")
                         Text("Simpan & Pulihkan JSON", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
                         Spacer(Modifier.height(4.dp))
-                        Text("Simpan semua profil, log berat, sesi latihan, asupan, dan jadwal ke satu file cadangan.", fontSize = 12.sp, color = RfColors.TextSecondary)
+                        Text("Simpan semua profil, log berat, makan, air, pinggang, sesi latihan, dan jadwal ke satu file cadangan.", fontSize = 12.sp, color = RfColors.TextSecondary)
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                             IoTile("Backup JSON", "Simpan / ShareSheet", onExportJsonBackup, Modifier.weight(1f))

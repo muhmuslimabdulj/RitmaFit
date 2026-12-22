@@ -115,13 +115,13 @@ object TdeeAdaptiveEngine {
         }.sumOf { it.kcal }
         val avgExercise = (totalExercise.toDouble() / spanDays).roundToInt()
 
-        val windowIntake = intakeLogs.filter {
+        val windowIntakeByDay = intakeLogs.filter {
             val g = UnitFormatter.daysBetween(it.dateKey, latest.dateKey)
             g in 0..spanDays && it.kcal > 0
-        }
+        }.groupBy { it.dateKey }.mapValues { (_, list) -> list.sumOf { it.kcal } }
 
         val (avgIntake, intakeSource) = when {
-            windowIntake.size >= 3 -> (windowIntake.sumOf { it.kcal }.toDouble() / windowIntake.size).roundToInt() to "intake_logs"
+            windowIntakeByDay.size >= 3 -> (windowIntakeByDay.values.sum().toDouble() / windowIntakeByDay.size).roundToInt() to "intake_logs"
             profile.estimatedDailyIntakeKcal != null && profile.estimatedDailyIntakeKcal > 800 -> profile.estimatedDailyIntakeKcal to "profile_estimate"
             else -> baseline to "baseline_assumed"
         }

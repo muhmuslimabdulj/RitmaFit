@@ -74,17 +74,58 @@ interface RitmaFitDao {
     suspend fun deleteDemoWorkouts()
 
     // Intake logs
-    @Query("SELECT * FROM intake_logs ORDER BY dateKey ASC")
+    @Query("SELECT * FROM intake_logs ORDER BY dateKey DESC, timestampIso DESC")
     fun observeAllIntakes(): Flow<List<IntakeLogEntity>>
 
     @Query("SELECT * FROM intake_logs")
     suspend fun getAllIntakes(): List<IntakeLogEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertIntake(log: IntakeLogEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertIntakes(logs: List<IntakeLogEntity>)
+
+    @Query("DELETE FROM intake_logs WHERE id = :id")
+    suspend fun deleteIntakeById(id: String)
 
     @Query("DELETE FROM intake_logs WHERE isDemo = 1")
     suspend fun deleteDemoIntakes()
+
+    // Water logs
+    @Query("SELECT * FROM water_logs ORDER BY dateKey DESC")
+    fun observeAllWater(): Flow<List<WaterLogEntity>>
+
+    @Query("SELECT * FROM water_logs")
+    suspend fun getAllWater(): List<WaterLogEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWater(log: WaterLogEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWaterLogs(logs: List<WaterLogEntity>)
+
+    @Query("DELETE FROM water_logs WHERE isDemo = 1")
+    suspend fun deleteDemoWater()
+
+    // Waist logs
+    @Query("SELECT * FROM waist_logs ORDER BY dateKey DESC")
+    fun observeAllWaist(): Flow<List<WaistLogEntity>>
+
+    @Query("SELECT * FROM waist_logs")
+    suspend fun getAllWaist(): List<WaistLogEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWaist(log: WaistLogEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWaistLogs(logs: List<WaistLogEntity>)
+
+    @Query("DELETE FROM waist_logs WHERE id = :id")
+    suspend fun deleteWaistById(id: String)
+
+    @Query("DELETE FROM waist_logs WHERE isDemo = 1")
+    suspend fun deleteDemoWaist()
 
     // Schedules
     @Query("SELECT * FROM schedules")
@@ -109,6 +150,12 @@ interface RitmaFitDao {
     @Query("DELETE FROM intake_logs")
     suspend fun clearIntakes()
 
+    @Query("DELETE FROM water_logs")
+    suspend fun clearWater()
+
+    @Query("DELETE FROM waist_logs")
+    suspend fun clearWaist()
+
     @Query("DELETE FROM workouts")
     suspend fun clearWorkouts()
 
@@ -125,10 +172,14 @@ interface RitmaFitDao {
         weights: List<WeightLogEntity>,
         workouts: List<WorkoutSessionEntity>,
         intakes: List<IntakeLogEntity>,
-        schedules: List<WeeklyScheduleEntity>
+        schedules: List<WeeklyScheduleEntity>,
+        waterLogs: List<WaterLogEntity> = emptyList(),
+        waistLogs: List<WaistLogEntity> = emptyList()
     ) {
         clearSchedules()
         clearIntakes()
+        clearWater()
+        clearWaist()
         clearWorkouts()
         clearWeights()
         clearProfiles()
@@ -136,6 +187,8 @@ interface RitmaFitDao {
         upsertWeights(weights)
         upsertWorkouts(workouts)
         upsertIntakes(intakes)
+        upsertWaterLogs(waterLogs)
+        upsertWaistLogs(waistLogs)
         upsertSchedules(schedules)
         upsertMeta(meta)
     }

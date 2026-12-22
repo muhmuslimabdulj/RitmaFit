@@ -1,7 +1,9 @@
 package id.ritmafit.app
 
+import android.Manifest
 import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -60,6 +62,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import id.ritmafit.app.engine.GpxTcxCodec
 import id.ritmafit.app.engine.UnitFormatter
+import id.ritmafit.app.notifications.ReminderScheduler
 import id.ritmafit.app.ui.ActiveSheet
 import id.ritmafit.app.ui.AppTab
 import id.ritmafit.app.ui.MainViewModel
@@ -82,6 +85,41 @@ class MainActivity : ComponentActivity() {
     private var pendingImportMode: String = "gpx"
     private var pendingExportContent: String = ""
     private var pendingExportMime: String = "text/plain"
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.updateSettings { it.copy(notifEnabled = true) }
+            viewModel.notifyMessage("Pengingat diaktifkan.")
+        } else {
+            viewModel.updateSettings { it.copy(notifEnabled = false) }
+            viewModel.notifyMessage("Izin notifikasi ditolak di perangkat.")
+        }
+    }
+
+    private fun handleToggleNotifications(enable: Boolean) {
+        if (!enable) {
+            viewModel.updateSettings { it.copy(notifEnabled = false) }
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !ReminderScheduler.hasPermission(this)) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            viewModel.updateSettings { it.copy(notifEnabled = true) }
+            viewModel.notifyMessage("Pengingat diaktifkan.")
+        }
+    }
+
+    private fun dispatchReminderIntent(intent: Intent?) {
+        val sheet = intent?.getStringExtra(ReminderScheduler.EXTRA_OPEN_SHEET)
+        val tab = intent?.getStringExtra(ReminderScheduler.EXTRA_OPEN_TAB)
+        if (sheet != null || tab != null) {
+            viewModel.handleNotificationIntent(sheet, tab)
+            intent?.removeExtra(ReminderScheduler.EXTRA_OPEN_SHEET)
+            intent?.removeExtra(ReminderScheduler.EXTRA_OPEN_TAB)
+        }
+    }
 
     private val openDocumentLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -163,6 +201,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        dispatchReminderIntent(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val bgDark = Color.parseColor("#0B0C10")
         enableEdgeToEdge(
@@ -170,6 +214,8 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(bgDark)
         )
         super.onCreate(savedInstanceState)
+        ReminderScheduler.ensureChannel(this)
+        dispatchReminderIntent(intent)
 
         setContent {
             RitmaFitTheme {
@@ -253,6 +299,12 @@ class MainActivity : ComponentActivity() {
                                 onOpenExerciseById = viewModel::openExerciseById,
                                 onToggleCoachReasons = viewModel::toggleCoachReasons,
                                 onOpenWeightSheet = { viewModel.openSheet(ActiveSheet.WeightEditor()) },
+                                onOpenMealSheet = { viewModel.openSheet(ActiveSheet.MealEditor()) },
+                                onEditMeal = { viewModel.openSheet(ActiveSheet.MealEditor(it)) },
+                                onDeleteMeal = viewModel::deleteMeal,
+                                onCopyYesterdayMeals = viewModel::copyYesterdayMeals,
+                                onAdjustWater = viewModel::adjustWater,
+                                onOpenWaistSheet = { viewModel.openSheet(ActiveSheet.WaistEditor()) },
                                 onOpenManualWorkout = { viewModel.openSheet(ActiveSheet.ManualWorkout()) },
                                 onSelectPreset = viewModel::selectPreset,
                                 onSelectScale = viewModel::selectScale,
@@ -300,6 +352,9 @@ class MainActivity : ComponentActivity() {
                                 onOpenWeightSheet = { viewModel.openSheet(ActiveSheet.WeightEditor()) },
                                 onEditWeight = { viewModel.openSheet(ActiveSheet.WeightEditor(it)) },
                                 onDeleteWeight = viewModel::deleteWeight,
+                                onOpenMealSheet = { viewModel.openSheet(ActiveSheet.MealEditor()) },
+                                onEditMeal = { viewModel.openSheet(ActiveSheet.MealEditor(it)) },
+                                onDeleteMeal = viewModel::deleteMeal,
                                 onOpenManualWorkout = { viewModel.openSheet(ActiveSheet.ManualWorkout()) },
                                 onEditWorkout = { viewModel.openSheet(ActiveSheet.ManualWorkout(it)) },
                                 onDeleteWorkout = viewModel::deleteWorkout,
@@ -311,6 +366,9 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onExportCsvWorkouts = {
                                     launchSaveFile("ritmafit_sesi_${metrics.todayKey}.csv", viewModel.buildWorkoutsCsv(), "text/csv")
+                                },
+                                onExportCsvIntakes = {
+                                    launchSaveFile("ritmafit_makan_${metrics.todayKey}.csv", viewModel.buildIntakesCsv(), "text/csv")
                                 },
                                 onExportCsvSummary = {
                                     launchSaveFile("ritmafit_ringkasan_${metrics.todayKey}.csv", viewModel.buildSummaryCsv(), "text/csv")
@@ -347,6 +405,11 @@ class MainActivity : ComponentActivity() {
                             settings = snapshot.settings,
                             onDismiss = { viewModel.openSheet(null) },
                             onSaveWeight = viewModel::saveWeight,
+                            onSaveMeal = viewModel::saveMeal,
+                            onSaveParsedMeals = viewModel::saveParsedMeals,
+                            onDeleteMeal = viewModel::deleteMeal,
+                            onSaveWaist = viewModel::saveWaist,
+                            onDeleteWaist = viewModel::deleteWaist,
                             onStartExercise = viewModel::startSingleExercise,
                             onSaveManualWorkout = viewModel::saveManualWorkout,
                             onSwitchProfile = viewModel::switchProfile,
@@ -357,6 +420,8 @@ class MainActivity : ComponentActivity() {
                             onSetWeightUnit = viewModel::setWeightUnit,
                             onSetDistanceUnit = viewModel::setDistanceUnit,
                             onUpdateSettings = viewModel::updateSettings,
+                            onToggleNotifications = ::handleToggleNotifications,
+                            onSendTestNotification = viewModel::sendTestNotification,
                             onSaveWeeklyGoals = viewModel::saveWeeklyGoals,
                             onResetTdee = viewModel::resetBaselineTdee,
                             onClearDemo = viewModel::clearDemoData,

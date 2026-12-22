@@ -42,6 +42,7 @@ import id.ritmafit.app.engine.MetEngine
 import id.ritmafit.app.engine.RecommendationEngine
 import id.ritmafit.app.engine.UnitFormatter
 import id.ritmafit.app.model.CoachGoal
+import id.ritmafit.app.model.IntakeLog
 import id.ritmafit.app.model.MuscleGroup
 import id.ritmafit.app.model.ReadinessLevel
 import id.ritmafit.app.model.RoutinePreset
@@ -50,6 +51,7 @@ import id.ritmafit.app.ui.DashboardMetrics
 import id.ritmafit.app.ui.components.BodyMapCanvas
 import id.ritmafit.app.ui.components.CoachAssistantCard
 import id.ritmafit.app.ui.components.ConcentricRingsCanvas
+import id.ritmafit.app.ui.components.DailyNutritionCard
 import id.ritmafit.app.ui.components.SegmentedProgressBar
 import id.ritmafit.app.ui.theme.BentoCard
 import id.ritmafit.app.ui.theme.EyebrowText
@@ -86,6 +88,12 @@ fun TodayScreen(
     onOpenExerciseById: (String) -> Unit,
     onToggleCoachReasons: () -> Unit,
     onOpenWeightSheet: () -> Unit,
+    onOpenMealSheet: () -> Unit,
+    onEditMeal: (IntakeLog) -> Unit,
+    onDeleteMeal: (IntakeLog) -> Unit,
+    onCopyYesterdayMeals: () -> Unit,
+    onAdjustWater: (Int) -> Unit,
+    onOpenWaistSheet: () -> Unit,
     onOpenManualWorkout: () -> Unit,
     onSelectPreset: (String) -> Unit,
     onSelectScale: (Double) -> Unit,
@@ -167,7 +175,7 @@ fun TodayScreen(
             }
         }
 
-        // Asisten RitmaFit — Panduan & Rekomendasi Cerdas Lokal (Tanpa AI Cloud)
+        // Rekomendasi Hari Ini
         item(key = "coach_assistant") {
             CoachAssistantCard(
                 plan = metrics.dailyGuide,
@@ -179,6 +187,19 @@ fun TodayScreen(
                 onExecuteAction = onExecuteCoachAction,
                 onOpenExercise = onOpenExerciseById,
                 onToggleReasons = onToggleCoachReasons
+            )
+        }
+
+        // Kalori Harian, Protein, Air Minum & Pinggang
+        item(key = "daily_nutrition") {
+            DailyNutritionCard(
+                metrics = metrics,
+                onAddMeal = onOpenMealSheet,
+                onEditMeal = onEditMeal,
+                onDeleteMeal = onDeleteMeal,
+                onCopyYesterday = onCopyYesterdayMeals,
+                onAdjustWater = onAdjustWater,
+                onOpenWaist = onOpenWaistSheet
             )
         }
 

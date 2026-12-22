@@ -11,6 +11,7 @@ import id.ritmafit.app.data.RitmaFitDatabase
 import id.ritmafit.app.data.RitmaFitRepository
 import id.ritmafit.app.engine.GpxTcxCodec
 import id.ritmafit.app.engine.LoadAndPlateauEngine
+import id.ritmafit.app.engine.MealTextParser
 import id.ritmafit.app.engine.MetEngine
 import id.ritmafit.app.engine.RecommendationEngine
 import id.ritmafit.app.engine.SnapshotExporter
@@ -25,17 +26,21 @@ import id.ritmafit.app.model.DaySchedule
 import id.ritmafit.app.model.DistanceUnit
 import id.ritmafit.app.model.ExerciseDef
 import id.ritmafit.app.model.IntakeLog
+import id.ritmafit.app.model.MealType
 import id.ritmafit.app.model.MuscleGroup
 import id.ritmafit.app.model.Profile
 import id.ritmafit.app.model.ReadinessLevel
 import id.ritmafit.app.model.RoutinePreset
 import id.ritmafit.app.model.SessionTimelineStep
 import id.ritmafit.app.model.Sex
+import id.ritmafit.app.model.WaistLog
+import id.ritmafit.app.model.WaterLog
 import id.ritmafit.app.model.WeeklySchedule
 import id.ritmafit.app.model.WeightLog
 import id.ritmafit.app.model.WeightUnit
 import id.ritmafit.app.model.WorkoutSegment
 import id.ritmafit.app.model.WorkoutSession
+import id.ritmafit.app.notifications.ReminderScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -63,6 +68,8 @@ data class DashboardMetrics(
     val weightLogs: List<WeightLog>,
     val workouts: List<WorkoutSession>,
     val intakeLogs: List<IntakeLog>,
+    val waterLogs: List<WaterLog>,
+    val waistLogs: List<WaistLog>,
     val schedule: WeeklySchedule,
     val latestWeight: MetEngine.ActiveWeightResult,
     val trend: WeightTrendEngine.TrendAnalysis,
@@ -77,11 +84,25 @@ data class DashboardMetrics(
     val weekDurationMin: Int,
     val weekKcal: Int,
     val weekDistanceKm: Double,
-    val fourWeeksBurn: List<Pair<String, Int>>
+    val fourWeeksBurn: List<Pair<String, Int>>,
+    val todayMeals: List<IntakeLog>,
+    val yesterdayMeals: List<IntakeLog>,
+    val recentMealTemplates: List<IntakeLog>,
+    val todayIntakeKcal: Int,
+    val todayProteinG: Double,
+    val todayBurnKcal: Int,
+    val baseCalorieTargetKcal: Int,
+    val calorieTargetIsManual: Boolean,
+    val dailyProteinGoalG: Int,
+    val todayWaterMl: Int,
+    val latestWaist: WaistLog?,
+    val previousWaist: WaistLog?
 )
 
 sealed class ActiveSheet {
     data class WeightEditor(val existing: WeightLog? = null) : ActiveSheet()
+    data class MealEditor(val existing: IntakeLog? = null, val defaultMealType: MealType? = null) : ActiveSheet()
+    data class WaistEditor(val existing: WaistLog? = null) : ActiveSheet()
     data class ExerciseDetail(val exercise: ExerciseDef) : ActiveSheet()
     data class ManualWorkout(val existing: WorkoutSession? = null) : ActiveSheet()
     data class ProfileManager(val editing: Profile? = null, val creatingNew: Boolean = false) : ActiveSheet()
@@ -139,7 +160,7 @@ data class UiState(
     val trainFilter: String = "semua",
     val trainSearch: String = "",
     val trainMuscleFilter: MuscleGroup? = null,
-    val historySubView: Int = 0, // 0=Grafik, 1=Sesi, 2=Berat, 3=Ekspor
+    val historySubView: Int = 0, // 0=Grafik, 1=Sesi, 2=Berat, 3=Makan, 4=Ekspor
     val historyRangeDays: Int = 30,
     val showSmaLine: Boolean = true,
     val chartSelectedIdx: Int? = null,
@@ -182,9 +203,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun computeMetrics(snap: LocalDatabaseSnapshot): DashboardMetrics {
         val profile = snap.profiles.firstOrNull { it.id == snap.activeProfileId } ?: snap.profiles.first()
         val today = UnitFormatter.todayDateKey()
+        val yesterday = UnitFormatter.addDays(today, -1)
         val wLogs = snap.weightLogs.filter { it.profileId == profile.id }
         val workouts = snap.workouts.filter { it.profileId == profile.id }
         val intakes = snap.intakeLogs.filter { it.profileId == profile.id }
+        val waterLogs = snap.waterLogs.filter { it.profileId == profile.id }
+        val waistLogs = snap.waistLogs.filter { it.profileId == profile.id }.sortedByDescending { it.dateKey }
         val schedule = snap.schedules.firstOrNull { it.profileId == profile.id }
             ?: WeeklySchedule("sched_${profile.id}", profile.id, ExerciseCatalog.defaultScheduleDays)
 
@@ -223,6 +247,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ReadinessLevel.READY
         }
 
+        val todayMeals = intakes
+            .filter { it.dateKey == today }
+            .sortedWith(compareBy<IntakeLog> { it.mealType.ordinal }.thenBy { it.timestampIso })
+        val yesterdayMeals = intakes.filter { it.dateKey == yesterday }
+        val recentTemplates = intakes
+            .filter { it.label.isNotBlank() && it.kcal > 0 }
+            .sortedByDescending { it.timestampIso.ifBlank { it.dateKey } }
+            .distinctBy { "${it.label.lowercase().trim()}_${it.kcal}" }
+            .take(8)
+        val todayIntakeKcal = todayMeals.sumOf { it.kcal }
+        val todayProteinG = todayMeals.mapNotNull { it.proteinG }.sum()
+        val todayBurnKcal = workouts.filter { it.dateKey == today }.sumOf { it.kcal }
+        val (baseTarget, isManualTarget) = MealTextParser.computeDailyCalorieTarget(
+            profile = profile,
+            adaptiveTdee = tdee.adaptiveTdee,
+            goal = snap.settings.coachGoal,
+            defaultDeficitKcal = snap.settings.defaultDeficitKcal
+        )
+        val proteinGoalG = MealTextParser.computeDailyProteinGoalG(profile, latestW.weightKg, snap.settings.coachGoal)
+        val todayWaterMl = waterLogs.firstOrNull { it.dateKey == today }?.amountMl ?: 0
+        val latestWaist = waistLogs.firstOrNull()
+        val prevWaist = waistLogs.getOrNull(1)
+
         val dailyGuide = RecommendationEngine.buildDailyGuide(
             profile = profile,
             weightLogs = wLogs,
@@ -247,6 +294,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             weightLogs = wLogs,
             workouts = workouts,
             intakeLogs = intakes,
+            waterLogs = waterLogs,
+            waistLogs = waistLogs,
             schedule = schedule,
             latestWeight = latestW,
             trend = trend,
@@ -261,7 +310,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             weekDurationMin = weekDurationMin,
             weekKcal = weekKcal,
             weekDistanceKm = weekDistKm,
-            fourWeeksBurn = bars
+            fourWeeksBurn = bars,
+            todayMeals = todayMeals,
+            yesterdayMeals = yesterdayMeals,
+            recentMealTemplates = recentTemplates,
+            todayIntakeKcal = todayIntakeKcal,
+            todayProteinG = todayProteinG,
+            todayBurnKcal = todayBurnKcal,
+            baseCalorieTargetKcal = baseTarget,
+            calorieTargetIsManual = isManualTarget,
+            dailyProteinGoalG = proteinGoalG,
+            todayWaterMl = todayWaterMl,
+            latestWaist = latestWaist,
+            previousWaist = prevWaist
         )
     }
 
@@ -354,8 +415,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             workouts = m.workouts,
             weightLogs = m.weightLogs,
             acwr = m.acwr,
-            todayKey = m.todayKey
+            todayKey = m.todayKey,
+            intakeLogs = m.intakeLogs,
+            waterLogs = m.waterLogs,
+            waistLogs = m.waistLogs,
+            calorieTargetKcal = m.baseCalorieTargetKcal
         )
+    }
+
+    fun handleNotificationIntent(openSheet: String?, openTab: String?) {
+        when (openTab) {
+            "train" -> selectTab(AppTab.TRAIN)
+            "history" -> selectTab(AppTab.HISTORY)
+            "today" -> selectTab(AppTab.TODAY)
+        }
+        when (openSheet) {
+            "weight" -> {
+                selectTab(AppTab.TODAY)
+                openSheet(ActiveSheet.WeightEditor())
+            }
+            "meal" -> {
+                selectTab(AppTab.TODAY)
+                openSheet(ActiveSheet.MealEditor())
+            }
+            "waist" -> {
+                selectTab(AppTab.TODAY)
+                openSheet(ActiveSheet.WaistEditor())
+            }
+        }
     }
 
     // === Weight CRUD + Undo ===
@@ -474,6 +561,145 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // === Meal / Water / Waist CRUD + Undo ===
+    fun saveMeal(
+        existing: IntakeLog?,
+        mealType: MealType,
+        label: String,
+        kcal: Int,
+        proteinG: Double?,
+        dateKey: String
+    ) {
+        val m = _uiState.value.metrics ?: return
+        if (kcal <= 0) {
+            emitToast("Masukkan jumlah kalori lebih dari 0.")
+            return
+        }
+        val cleanDate = dateKey.trim().ifBlank { m.todayKey }
+        val item = IntakeLog(
+            id = existing?.id ?: UnitFormatter.createId("meal"),
+            profileId = m.profile.id,
+            dateKey = cleanDate,
+            kcal = kcal.coerceIn(1, 8000),
+            isDemo = false,
+            mealType = mealType,
+            label = label.trim(),
+            proteinG = proteinG?.coerceIn(0.1, 400.0),
+            timestampIso = existing?.timestampIso?.ifBlank { UnitFormatter.nowIso() } ?: UnitFormatter.nowIso()
+        )
+        viewModelScope.launch {
+            repo.upsertIntake(item)
+            openSheet(null)
+            emitToast(
+                if (existing != null) "Catatan makan diperbarui." else "${item.kcal} kkal tersimpan."
+            ) {
+                if (existing != null) repo.upsertIntake(existing) else repo.deleteIntake(item.id)
+            }
+        }
+    }
+
+    fun saveParsedMeals(items: List<MealTextParser.ParsedMealItem>, mealType: MealType, dateKey: String) {
+        val m = _uiState.value.metrics ?: return
+        if (items.isEmpty()) return
+        val cleanDate = dateKey.trim().ifBlank { m.todayKey }
+        val now = UnitFormatter.nowIso()
+        val logs = items.mapIndexed { idx, p ->
+            IntakeLog(
+                id = UnitFormatter.createId("meal_$idx"),
+                profileId = m.profile.id,
+                dateKey = cleanDate,
+                kcal = p.kcal.coerceIn(1, 8000),
+                isDemo = false,
+                mealType = mealType,
+                label = p.label.trim(),
+                proteinG = p.proteinG?.coerceIn(0.1, 400.0),
+                timestampIso = now
+            )
+        }
+        viewModelScope.launch {
+            repo.upsertIntakes(logs)
+            openSheet(null)
+            emitToast("${logs.size} menu (${logs.sumOf { it.kcal }} kkal) tersimpan.") {
+                logs.forEach { repo.deleteIntake(it.id) }
+            }
+        }
+    }
+
+    fun copyYesterdayMeals() {
+        val m = _uiState.value.metrics ?: return
+        if (m.yesterdayMeals.isEmpty()) return
+        val now = UnitFormatter.nowIso()
+        val copied = m.yesterdayMeals.mapIndexed { idx, src ->
+            src.copy(
+                id = UnitFormatter.createId("copy_$idx"),
+                dateKey = m.todayKey,
+                isDemo = false,
+                timestampIso = now
+            )
+        }
+        viewModelScope.launch {
+            repo.upsertIntakes(copied)
+            emitToast("Makan kemarin disalin (${copied.sumOf { it.kcal }} kkal).") {
+                copied.forEach { repo.deleteIntake(it.id) }
+            }
+        }
+    }
+
+    fun deleteMeal(log: IntakeLog) {
+        viewModelScope.launch {
+            repo.deleteIntake(log.id)
+            openSheet(null)
+            emitToast("Catatan makan dihapus.") { repo.upsertIntake(log) }
+        }
+    }
+
+    fun adjustWater(deltaMl: Int) {
+        val m = _uiState.value.metrics ?: return
+        val existing = m.waterLogs.firstOrNull { it.dateKey == m.todayKey }
+        val nextAmount = ((existing?.amountMl ?: 0) + deltaMl).coerceIn(0, 10000)
+        val item = WaterLog(
+            id = existing?.id ?: UnitFormatter.createId("water"),
+            profileId = m.profile.id,
+            dateKey = m.todayKey,
+            amountMl = nextAmount,
+            isDemo = false
+        )
+        viewModelScope.launch {
+            repo.upsertWater(item)
+        }
+    }
+
+    fun saveWaist(existing: WaistLog?, waistCm: Double, dateKey: String, note: String) {
+        val m = _uiState.value.metrics ?: return
+        if (!waistCm.isFinite() || waistCm < 35.0 || waistCm > 220.0) {
+            emitToast("Masukkan lingkar pinggang valid (35–220 cm).")
+            return
+        }
+        val rounded = (waistCm * 10.0).roundToInt() / 10.0
+        val item = WaistLog(
+            id = existing?.id ?: UnitFormatter.createId("waist"),
+            profileId = m.profile.id,
+            dateKey = dateKey.trim().ifBlank { m.todayKey },
+            waistCm = rounded,
+            note = note.trim(),
+            isDemo = false
+        )
+        viewModelScope.launch {
+            repo.upsertWaist(item)
+            openSheet(null)
+            emitToast("Pinggang ${String.format(java.util.Locale.US, "%.1f", rounded)} cm tersimpan.") {
+                if (existing != null) repo.upsertWaist(existing) else repo.deleteWaist(item.id)
+            }
+        }
+    }
+
+    fun deleteWaist(log: WaistLog) {
+        viewModelScope.launch {
+            repo.deleteWaist(log.id)
+            emitToast("Catatan pinggang dihapus.") { repo.upsertWaist(log) }
+        }
+    }
+
     // === Profile & Settings ===
     fun switchProfile(id: String) {
         viewModelScope.launch {
@@ -545,10 +771,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
         val cur = _uiState.value.snapshot?.settings ?: AppSettings()
-        viewModelScope.launch { repo.saveSettings(transform(cur)) }
+        val updated = transform(cur)
+        viewModelScope.launch {
+            repo.saveSettings(updated)
+            ReminderScheduler.syncAll(getApplication(), updated)
+        }
     }
 
-    fun saveWeeklyGoals(wGoal: Int, sGoal: Int, dGoalKm: Double, estIntake: Int?) {
+    fun sendTestNotification() {
+        val ok = ReminderScheduler.sendTestNotification(getApplication())
+        emitToast(if (ok) "Tes notifikasi dikirim." else "Izinkan notifikasi dulu di perangkat.")
+    }
+
+    fun saveWeeklyGoals(
+        wGoal: Int,
+        sGoal: Int,
+        dGoalKm: Double,
+        estIntake: Int?,
+        dailyCalorieTargetKcal: Int?,
+        dailyProteinGoalG: Int?,
+        dailyWaterGoalMl: Int
+    ) {
         val p = _uiState.value.metrics?.profile ?: return
         viewModelScope.launch {
             repo.upsertProfile(
@@ -556,10 +799,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     weeklyWeightLogsGoal = wGoal.coerceIn(1, 7),
                     weeklySessionsGoal = sGoal.coerceIn(1, 14),
                     weeklyDistanceGoalKm = dGoalKm.coerceAtLeast(1.0),
-                    estimatedDailyIntakeKcal = estIntake
+                    estimatedDailyIntakeKcal = estIntake,
+                    dailyCalorieTargetKcal = dailyCalorieTargetKcal?.coerceIn(900, 6000),
+                    dailyProteinGoalG = dailyProteinGoalG?.coerceIn(30, 350),
+                    dailyWaterGoalMl = dailyWaterGoalMl.coerceIn(500, 6000)
                 )
             )
-            emitToast("Target mingguan diperbarui.")
+            emitToast("Target diperbarui.")
         }
     }
 
@@ -802,9 +1048,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return GpxTcxCodec.exportWorkoutsCsv(m.workouts, m.profile.name)
     }
 
+    fun buildIntakesCsv(): String {
+        val m = _uiState.value.metrics ?: return ""
+        return GpxTcxCodec.exportIntakesCsv(m.intakeLogs, m.profile.name)
+    }
+
     fun buildSummaryCsv(): String {
         val m = _uiState.value.metrics ?: return ""
-        return GpxTcxCodec.exportDailySummaryCsv(m.trend.points, m.workouts, m.intakeLogs, m.profile.name)
+        return GpxTcxCodec.exportDailySummaryCsv(
+            points = m.trend.points,
+            workouts = m.workouts,
+            intakes = m.intakeLogs,
+            profileName = m.profile.name,
+            waterLogs = m.waterLogs,
+            waistLogs = m.waistLogs
+        )
     }
 
     fun findLatestGpsRun(): WorkoutSession? =

@@ -14,9 +14,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WeightLogEntity::class,
         WorkoutSessionEntity::class,
         IntakeLogEntity::class,
+        WaterLogEntity::class,
+        WaistLogEntity::class,
         WeeklyScheduleEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class RitmaFitDatabase : RoomDatabase() {
@@ -26,11 +28,51 @@ abstract class RitmaFitDatabase : RoomDatabase() {
         private const val DB_NAME = "ritmafit_native.db"
 
         /**
-         * Contoh pola migrasi eksplisit untuk evolusi skema masa depan (tanpa menghapus data pengguna).
+         * Migrasi eksplisit v1 -> v2 tanpa menghapus data pengguna yang sudah ada.
          */
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                // Disediakan untuk penambahan kolom/indeks aman di rilis berikutnya
+                db.execSQL("ALTER TABLE profiles ADD COLUMN dailyCalorieTargetKcal INTEGER")
+                db.execSQL("ALTER TABLE profiles ADD COLUMN dailyProteinGoalG INTEGER")
+                db.execSQL("ALTER TABLE profiles ADD COLUMN dailyWaterGoalMl INTEGER NOT NULL DEFAULT 2000")
+
+                db.execSQL("ALTER TABLE intake_logs ADD COLUMN mealType TEXT NOT NULL DEFAULT 'OTHER'")
+                db.execSQL("ALTER TABLE intake_logs ADD COLUMN label TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE intake_logs ADD COLUMN proteinG REAL")
+                db.execSQL("ALTER TABLE intake_logs ADD COLUMN timestampIso TEXT NOT NULL DEFAULT ''")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `water_logs` (
+                        `id` TEXT NOT NULL,
+                        `profileId` TEXT NOT NULL,
+                        `dateKey` TEXT NOT NULL,
+                        `amountMl` INTEGER NOT NULL,
+                        `isDemo` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_water_logs_profileId` ON `water_logs` (`profileId`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_water_logs_profileId_dateKey` ON `water_logs` (`profileId`, `dateKey`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `waist_logs` (
+                        `id` TEXT NOT NULL,
+                        `profileId` TEXT NOT NULL,
+                        `dateKey` TEXT NOT NULL,
+                        `waistCm` REAL NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `isDemo` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_waist_logs_profileId` ON `waist_logs` (`profileId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_waist_logs_profileId_dateKey` ON `waist_logs` (`profileId`, `dateKey`)")
             }
         }
 

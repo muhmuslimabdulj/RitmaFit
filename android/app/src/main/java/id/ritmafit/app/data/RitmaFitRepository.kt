@@ -4,7 +4,10 @@ import id.ritmafit.app.engine.GpxTcxCodec
 import id.ritmafit.app.engine.UnitFormatter
 import id.ritmafit.app.model.AppSettings
 import id.ritmafit.app.model.BackupPayload
+import id.ritmafit.app.model.IntakeLog
 import id.ritmafit.app.model.Profile
+import id.ritmafit.app.model.WaistLog
+import id.ritmafit.app.model.WaterLog
 import id.ritmafit.app.model.WeeklySchedule
 import id.ritmafit.app.model.WeightLog
 import id.ritmafit.app.model.WorkoutSession
@@ -22,12 +25,14 @@ data class LocalDatabaseSnapshot(
     val profiles: List<Profile>,
     val weightLogs: List<WeightLog>,
     val workouts: List<WorkoutSession>,
-    val intakeLogs: List<id.ritmafit.app.model.IntakeLog>,
-    val schedules: List<WeeklySchedule>
+    val intakeLogs: List<IntakeLog>,
+    val schedules: List<WeeklySchedule>,
+    val waterLogs: List<WaterLog> = emptyList(),
+    val waistLogs: List<WaistLog> = emptyList()
 )
 
 /**
- * Repository offline-first RitmaFit. Seluruh operasi I/O Room dibungkus di Dispatchers.IO.
+ * Repository lokal RitmaFit. Seluruh operasi I/O database dibungkus di Dispatchers.IO.
  */
 class RitmaFitRepository(private val dao: RitmaFitDao) {
 
@@ -37,7 +42,9 @@ class RitmaFitRepository(private val dao: RitmaFitDao) {
         dao.observeAllWeights(),
         dao.observeAllWorkouts(),
         dao.observeAllIntakes(),
-        dao.observeAllSchedules()
+        dao.observeAllSchedules(),
+        dao.observeAllWater(),
+        dao.observeAllWaist()
     ) { arr ->
         val meta = arr[0] as AppMetaEntity?
         @Suppress("UNCHECKED_CAST")
@@ -51,6 +58,10 @@ class RitmaFitRepository(private val dao: RitmaFitDao) {
         val intakes = (arr[4] as List<IntakeLogEntity>).map { it.toDomain() }
         @Suppress("UNCHECKED_CAST")
         val schedules = (arr[5] as List<WeeklyScheduleEntity>).map { it.toDomain() }
+        @Suppress("UNCHECKED_CAST")
+        val water = (arr[6] as List<WaterLogEntity>).map { it.toDomain() }
+        @Suppress("UNCHECKED_CAST")
+        val waist = (arr[7] as List<WaistLogEntity>).map { it.toDomain() }
         val activeId = profs.firstOrNull { it.id == meta.activeProfileId }?.id ?: profs.first().id
         LocalDatabaseSnapshot(
             activeProfileId = activeId,
@@ -60,9 +71,30 @@ class RitmaFitRepository(private val dao: RitmaFitDao) {
             weightLogs = weights,
             workouts = workouts,
             intakeLogs = intakes,
-            schedules = schedules
+            schedules = schedules,
+            waterLogs = water,
+            waistLogs = waist
         )
     }.flowOn(Dispatchers.IO)
+
+    suspend fun getSnapshotOnce(): LocalDatabaseSnapshot? = withContext(Dispatchers.IO) {
+        val meta = dao.getMeta() ?: return@withContext null
+        val profs = dao.getAllProfiles().map { it.toDomain() }
+        if (profs.isEmpty()) return@withContext null
+        val activeId = profs.firstOrNull { it.id == meta.activeProfileId }?.id ?: profs.first().id
+        LocalDatabaseSnapshot(
+            activeProfileId = activeId,
+            hasDemoData = meta.hasDemoData,
+            settings = meta.decodeSettings(),
+            profiles = profs,
+            weightLogs = dao.getAllWeights().map { it.toDomain() },
+            workouts = dao.getAllWorkouts().map { it.toDomain() },
+            intakeLogs = dao.getAllIntakes().map { it.toDomain() },
+            schedules = dao.getAllSchedules().map { it.toDomain() },
+            waterLogs = dao.getAllWater().map { it.toDomain() },
+            waistLogs = dao.getAllWaist().map { it.toDomain() }
+        )
+    }
 
     suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
         val existing = dao.getAllProfiles()
@@ -85,7 +117,9 @@ class RitmaFitRepository(private val dao: RitmaFitDao) {
             weights = payload.weightLogs.map { it.toEntity() },
             workouts = payload.workouts.map { it.toEntity() },
             intakes = payload.intakeLogs.map { it.toEntity() },
-            schedules = payload.schedules.map { it.toEntity() }
+            schedules = payload.schedules.map { it.toEntity() },
+            waterLogs = payload.waterLogs.map { it.toEntity() },
+            waistLogs = payload.waistLogs.map { it.toEntity() }
         )
     }
 
@@ -94,6 +128,8 @@ class RitmaFitRepository(private val dao: RitmaFitDao) {
         dao.upsertWeights(payload.weightLogs.map { it.toEntity() })
         dao.upsertWorkouts(payload.workouts.map { it.toEntity() })
         dao.upsertIntakes(payload.intakeLogs.map { it.toEntity() })
+        dao.upsertWaterLogs(payload.waterLogs.map { it.toEntity() })
+        dao.upsertWaistLogs(payload.waistLogs.map { it.toEntity() })
         dao.upsertSchedules(payload.schedules.map { it.toEntity() })
         val cur = dao.getMeta()
         if (cur != null && payload.hasDemoData) {
@@ -152,6 +188,30 @@ class RitmaFitRepository(private val dao: RitmaFitDao) {
         dao.deleteWorkoutById(id)
     }
 
+    suspend fun upsertIntake(log: IntakeLog) = withContext(Dispatchers.IO) {
+        dao.upsertIntake(log.toEntity())
+    }
+
+    suspend fun upsertIntakes(logs: List<IntakeLog>) = withContext(Dispatchers.IO) {
+        if (logs.isNotEmpty()) dao.upsertIntakes(logs.map { it.toEntity() })
+    }
+
+    suspend fun deleteIntake(id: String) = withContext(Dispatchers.IO) {
+        dao.deleteIntakeById(id)
+    }
+
+    suspend fun upsertWater(log: WaterLog) = withContext(Dispatchers.IO) {
+        dao.upsertWater(log.toEntity())
+    }
+
+    suspend fun upsertWaist(log: WaistLog) = withContext(Dispatchers.IO) {
+        dao.upsertWaist(log.toEntity())
+    }
+
+    suspend fun deleteWaist(id: String) = withContext(Dispatchers.IO) {
+        dao.deleteWaistById(id)
+    }
+
     suspend fun upsertSchedule(schedule: WeeklySchedule) = withContext(Dispatchers.IO) {
         dao.upsertSchedule(schedule.toEntity())
     }
@@ -161,6 +221,8 @@ class RitmaFitRepository(private val dao: RitmaFitDao) {
         dao.deleteDemoWeights()
         dao.deleteDemoWorkouts()
         dao.deleteDemoIntakes()
+        dao.deleteDemoWater()
+        dao.deleteDemoWaist()
         dao.deleteDemoProfiles()
 
         val remaining = dao.getAllProfiles()
@@ -188,7 +250,7 @@ class RitmaFitRepository(private val dao: RitmaFitDao) {
         val meta = dao.getMeta()
         BackupPayload(
             app = "RitmaFit",
-            schemaVersion = 1,
+            schemaVersion = 2,
             exportedAtIso = UnitFormatter.nowIso(),
             activeProfileId = meta?.activeProfileId.orEmpty(),
             hasDemoData = meta?.hasDemoData ?: false,
@@ -197,7 +259,9 @@ class RitmaFitRepository(private val dao: RitmaFitDao) {
             weightLogs = dao.getAllWeights().map { it.toDomain() },
             workouts = dao.getAllWorkouts().map { it.toDomain() },
             intakeLogs = dao.getAllIntakes().map { it.toDomain() },
-            schedules = dao.getAllSchedules().map { it.toDomain() }
+            schedules = dao.getAllSchedules().map { it.toDomain() },
+            waterLogs = dao.getAllWater().map { it.toDomain() },
+            waistLogs = dao.getAllWaist().map { it.toDomain() }
         )
     }
 }

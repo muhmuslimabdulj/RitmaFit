@@ -9,9 +9,12 @@ import id.ritmafit.app.model.AppSettings
 import id.ritmafit.app.model.DaySchedule
 import id.ritmafit.app.model.DistanceUnit
 import id.ritmafit.app.model.IntakeLog
+import id.ritmafit.app.model.MealType
 import id.ritmafit.app.model.Profile
 import id.ritmafit.app.model.Sex
 import id.ritmafit.app.model.TrackPoint
+import id.ritmafit.app.model.WaistLog
+import id.ritmafit.app.model.WaterLog
 import id.ritmafit.app.model.WeeklySchedule
 import id.ritmafit.app.model.WeightLog
 import id.ritmafit.app.model.WeightUnit
@@ -43,6 +46,9 @@ data class ProfileEntity(
     val weeklyWeightLogsGoal: Int,
     val weeklySessionsGoal: Int,
     val weeklyDistanceGoalKm: Double,
+    val dailyCalorieTargetKcal: Int?,
+    val dailyProteinGoalG: Int?,
+    val dailyWaterGoalMl: Int,
     val weightUnit: String,
     val distanceUnit: String,
     val isDemo: Boolean,
@@ -129,6 +135,51 @@ data class IntakeLogEntity(
     val profileId: String,
     val dateKey: String,
     val kcal: Int,
+    val isDemo: Boolean,
+    val mealType: String,
+    val label: String,
+    val proteinG: Double?,
+    val timestampIso: String
+)
+
+@Entity(
+    tableName = "water_logs",
+    foreignKeys = [
+        ForeignKey(
+            entity = ProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["profileId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("profileId"), Index(value = ["profileId", "dateKey"], unique = true)]
+)
+data class WaterLogEntity(
+    @PrimaryKey val id: String,
+    val profileId: String,
+    val dateKey: String,
+    val amountMl: Int,
+    val isDemo: Boolean
+)
+
+@Entity(
+    tableName = "waist_logs",
+    foreignKeys = [
+        ForeignKey(
+            entity = ProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["profileId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("profileId"), Index(value = ["profileId", "dateKey"])]
+)
+data class WaistLogEntity(
+    @PrimaryKey val id: String,
+    val profileId: String,
+    val dateKey: String,
+    val waistCm: Double,
+    val note: String,
     val isDemo: Boolean
 )
 
@@ -165,6 +216,9 @@ fun ProfileEntity.toDomain() = Profile(
     weeklyWeightLogsGoal = weeklyWeightLogsGoal,
     weeklySessionsGoal = weeklySessionsGoal,
     weeklyDistanceGoalKm = weeklyDistanceGoalKm,
+    dailyCalorieTargetKcal = dailyCalorieTargetKcal,
+    dailyProteinGoalG = dailyProteinGoalG,
+    dailyWaterGoalMl = dailyWaterGoalMl,
     weightUnit = runCatching { WeightUnit.valueOf(weightUnit) }.getOrDefault(WeightUnit.KG),
     distanceUnit = runCatching { DistanceUnit.valueOf(distanceUnit) }.getOrDefault(DistanceUnit.KM),
     isDemo = isDemo,
@@ -176,7 +230,11 @@ fun Profile.toEntity() = ProfileEntity(
     startWeightKg = startWeightKg, shortGoalKg = shortGoalKg, longGoalKg = longGoalKg,
     baselineTdee = baselineTdee, estimatedDailyIntakeKcal = estimatedDailyIntakeKcal,
     weeklyWeightLogsGoal = weeklyWeightLogsGoal, weeklySessionsGoal = weeklySessionsGoal,
-    weeklyDistanceGoalKm = weeklyDistanceGoalKm, weightUnit = weightUnit.name,
+    weeklyDistanceGoalKm = weeklyDistanceGoalKm,
+    dailyCalorieTargetKcal = dailyCalorieTargetKcal,
+    dailyProteinGoalG = dailyProteinGoalG,
+    dailyWaterGoalMl = dailyWaterGoalMl,
+    weightUnit = weightUnit.name,
     distanceUnit = distanceUnit.name, isDemo = isDemo, createdAtIso = createdAtIso
 )
 
@@ -211,8 +269,35 @@ fun WorkoutSession.toEntity() = WorkoutSessionEntity(
     notes, source, isDemo
 )
 
-fun IntakeLogEntity.toDomain() = IntakeLog(id, profileId, dateKey, kcal, isDemo)
-fun IntakeLog.toEntity() = IntakeLogEntity(id, profileId, dateKey, kcal, isDemo)
+fun IntakeLogEntity.toDomain() = IntakeLog(
+    id = id,
+    profileId = profileId,
+    dateKey = dateKey,
+    kcal = kcal,
+    isDemo = isDemo,
+    mealType = runCatching { MealType.valueOf(mealType) }.getOrDefault(MealType.OTHER),
+    label = label,
+    proteinG = proteinG,
+    timestampIso = timestampIso
+)
+
+fun IntakeLog.toEntity() = IntakeLogEntity(
+    id = id,
+    profileId = profileId,
+    dateKey = dateKey,
+    kcal = kcal,
+    isDemo = isDemo,
+    mealType = mealType.name,
+    label = label,
+    proteinG = proteinG,
+    timestampIso = timestampIso
+)
+
+fun WaterLogEntity.toDomain() = WaterLog(id, profileId, dateKey, amountMl, isDemo)
+fun WaterLog.toEntity() = WaterLogEntity(id, profileId, dateKey, amountMl, isDemo)
+
+fun WaistLogEntity.toDomain() = WaistLog(id, profileId, dateKey, waistCm, note, isDemo)
+fun WaistLog.toEntity() = WaistLogEntity(id, profileId, dateKey, waistCm, note, isDemo)
 
 fun WeeklyScheduleEntity.toDomain(): WeeklySchedule {
     val days = runCatching {

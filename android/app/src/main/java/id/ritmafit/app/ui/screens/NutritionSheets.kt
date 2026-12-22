@@ -1,0 +1,449 @@
+package id.ritmafit.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import id.ritmafit.app.engine.MealTextParser
+import id.ritmafit.app.engine.UnitFormatter
+import id.ritmafit.app.model.IntakeLog
+import id.ritmafit.app.model.MealType
+import id.ritmafit.app.model.WaistLog
+import id.ritmafit.app.ui.DashboardMetrics
+import id.ritmafit.app.ui.theme.EyebrowText
+import id.ritmafit.app.ui.theme.MetricPill
+import id.ritmafit.app.ui.theme.PrimaryOrangeButton
+import id.ritmafit.app.ui.theme.RfChip
+import id.ritmafit.app.ui.theme.RfColors
+import id.ritmafit.app.ui.theme.SecondaryDarkButton
+import id.ritmafit.app.ui.theme.tabularStyle
+import java.util.Calendar
+import java.util.Locale
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MealEditorSheetContent(
+    existing: IntakeLog?,
+    defaultMealType: MealType?,
+    metrics: DashboardMetrics,
+    onSaveSingle: (IntakeLog?, MealType, String, Int, Double?, String) -> Unit,
+    onSaveBatch: (List<MealTextParser.ParsedMealItem>, MealType, String) -> Unit,
+    onDelete: (IntakeLog) -> Unit
+) {
+    val clipboard = LocalClipboardManager.current
+    val initialMealType = existing?.mealType
+        ?: defaultMealType
+        ?: MealTextParser.suggestMealTypeByHour(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
+
+    var mealType by remember(existing?.id) { mutableStateOf(initialMealType) }
+    var label by remember(existing?.id) { mutableStateOf(existing?.label.orEmpty()) }
+    var kcalText by remember(existing?.id) { mutableStateOf(existing?.kcal?.toString().orEmpty()) }
+    var proteinText by remember(existing?.id) { mutableStateOf(existing?.proteinG?.let { String.format(Locale.US, "%.0f", it) }.orEmpty()) }
+    var dateKey by remember(existing?.id) { mutableStateOf(existing?.dateKey ?: metrics.todayKey) }
+    var pasteText by remember(existing?.id) { mutableStateOf("") }
+    var parsedPreview by remember(existing?.id) { mutableStateOf<List<MealTextParser.ParsedMealItem>>(emptyList()) }
+
+    Text(if (existing != null) "Edit Catatan Makan" else "Catat Kalori Makan", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+    Spacer(Modifier.height(10.dp))
+
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(MealType.BREAKFAST, MealType.LUNCH, MealType.DINNER, MealType.SNACK).forEach { mt ->
+            RfChip(mt.labelId, mealType == mt, accentPurple = true, onClick = { mealType = mt })
+        }
+    }
+
+    if (existing == null) {
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            EyebrowText("Tempel Ringkasan Kalori")
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(RfColors.PurpleSoft)
+                    .clickable {
+                        val clip = clipboard.getText()?.text.orEmpty()
+                        if (clip.isNotBlank()) {
+                            pasteText = clip
+                            val res = MealTextParser.parse(clip)
+                            parsedPreview = res
+                            if (res.size == 1) {
+                                label = res.first().label.ifBlank { label }
+                                kcalText = res.first().kcal.toString()
+                                res.first().proteinG?.let { proteinText = it.roundToInt().toString() }
+                            }
+                        }
+                    }
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Icon(Icons.Rounded.ContentPaste, null, tint = Color(0xFFC4B5FD), modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Tempel", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFC4B5FD))
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        OutlinedTextField(
+            value = pasteText,
+            onValueChange = {
+                pasteText = it
+                val res = MealTextParser.parse(it)
+                parsedPreview = res
+                if (res.size == 1) {
+                    if (res.first().label.isNotBlank()) label = res.first().label
+                    kcalText = res.first().kcal.toString()
+                    res.first().proteinG?.let { p -> proteinText = p.roundToInt().toString() }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Mis. Nasi goreng 520 kkal, telur 80 kkal", color = RfColors.TextMuted, fontSize = 12.5.sp) },
+            maxLines = 4,
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = RfColors.Purple,
+                unfocusedBorderColor = RfColors.BorderSubtle,
+                focusedContainerColor = Color(0xFF0E1017),
+                unfocusedContainerColor = Color(0xFF0E1017),
+                focusedTextColor = RfColors.TextPrimary,
+                unfocusedTextColor = RfColors.TextPrimary
+            )
+        )
+        if (parsedPreview.size >= 2) {
+            Spacer(Modifier.height(8.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0x147C5CFF))
+                    .border(1.dp, Color(0x3D7C5CFF), RoundedCornerShape(12.dp))
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    "Terdeteksi ${parsedPreview.size} item • Total ${parsedPreview.sumOf { it.kcal }} kkal",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFFC4B5FD)
+                )
+                parsedPreview.forEach { item ->
+                    val pTxt = item.proteinG?.let { " • ${it.roundToInt()}g P" }.orEmpty()
+                    Text(
+                        "• ${item.label.ifBlank { "Menu" }} — ${item.kcal} kkal$pTxt",
+                        fontSize = 12.sp,
+                        color = RfColors.TextPrimary
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                PrimaryOrangeButton(
+                    text = "Simpan Semua (${parsedPreview.size} Item)",
+                    onClick = { onSaveBatch(parsedPreview, mealType, dateKey) }
+                )
+            }
+        }
+    }
+
+    Spacer(Modifier.height(12.dp))
+    EyebrowText("Input Manual")
+    Spacer(Modifier.height(5.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1.2f)) {
+            Text("Kalori (kkal)", fontSize = 12.sp, color = RfColors.TextSecondary)
+            Spacer(Modifier.height(4.dp))
+            OutlinedTextField(
+                value = kcalText,
+                onValueChange = { kcalText = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                placeholder = { Text("520", color = RfColors.TextMuted) },
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = RfColors.Orange,
+                    unfocusedBorderColor = RfColors.BorderSubtle,
+                    focusedContainerColor = Color(0xFF0E1017),
+                    unfocusedContainerColor = Color(0xFF0E1017),
+                    focusedTextColor = RfColors.TextPrimary,
+                    unfocusedTextColor = RfColors.TextPrimary
+                )
+            )
+        }
+        Column(Modifier.weight(0.9f)) {
+            Text("Protein (g, ops.)", fontSize = 12.sp, color = RfColors.TextSecondary)
+            Spacer(Modifier.height(4.dp))
+            OutlinedTextField(
+                value = proteinText,
+                onValueChange = { proteinText = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                placeholder = { Text("28", color = RfColors.TextMuted) },
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = RfColors.Orange,
+                    unfocusedBorderColor = RfColors.BorderSubtle,
+                    focusedContainerColor = Color(0xFF0E1017),
+                    unfocusedContainerColor = Color(0xFF0E1017),
+                    focusedTextColor = RfColors.TextPrimary,
+                    unfocusedTextColor = RfColors.TextPrimary
+                )
+            )
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1.3f)) {
+            Text("Nama menu (ops.)", fontSize = 12.sp, color = RfColors.TextSecondary)
+            Spacer(Modifier.height(4.dp))
+            OutlinedTextField(
+                value = label,
+                onValueChange = { label = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text("Nasi ayam bakar", color = RfColors.TextMuted) },
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = RfColors.Orange,
+                    unfocusedBorderColor = RfColors.BorderSubtle,
+                    focusedContainerColor = Color(0xFF0E1017),
+                    unfocusedContainerColor = Color(0xFF0E1017),
+                    focusedTextColor = RfColors.TextPrimary,
+                    unfocusedTextColor = RfColors.TextPrimary
+                )
+            )
+        }
+        Column(Modifier.weight(0.9f)) {
+            Text("Tanggal", fontSize = 12.sp, color = RfColors.TextSecondary)
+            Spacer(Modifier.height(4.dp))
+            OutlinedTextField(
+                value = dateKey,
+                onValueChange = { dateKey = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = RfColors.Orange,
+                    unfocusedBorderColor = RfColors.BorderSubtle,
+                    focusedContainerColor = Color(0xFF0E1017),
+                    unfocusedContainerColor = Color(0xFF0E1017),
+                    focusedTextColor = RfColors.TextPrimary,
+                    unfocusedTextColor = RfColors.TextPrimary
+                )
+            )
+        }
+    }
+
+    if (existing == null && metrics.recentMealTemplates.isNotEmpty()) {
+        Spacer(Modifier.height(10.dp))
+        EyebrowText("Menu Terbaru")
+        Spacer(Modifier.height(5.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            metrics.recentMealTemplates.take(6).forEach { tpl ->
+                RfChip(
+                    label = "${tpl.label.take(18)} • ${tpl.kcal}",
+                    selected = false,
+                    onClick = {
+                        label = tpl.label
+                        kcalText = tpl.kcal.toString()
+                        proteinText = tpl.proteinG?.let { String.format(Locale.US, "%.0f", it) }.orEmpty()
+                        mealType = tpl.mealType
+                    }
+                )
+            }
+        }
+    }
+
+    Spacer(Modifier.height(14.dp))
+    if (existing != null) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            SecondaryDarkButton("Hapus", onClick = { onDelete(existing) }, modifier = Modifier.weight(0.5f), isDanger = true)
+            PrimaryOrangeButton(
+                text = "Simpan",
+                onClick = {
+                    val kcal = kcalText.trim().toIntOrNull() ?: 0
+                    val p = UnitFormatter.parseDoubleSafe(proteinText).takeIf { it.isFinite() && it > 0 }
+                    onSaveSingle(existing, mealType, label, kcal, p, dateKey)
+                },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    } else {
+        PrimaryOrangeButton(
+            text = "Simpan Catatan Makan",
+            onClick = {
+                val kcal = kcalText.trim().toIntOrNull() ?: 0
+                val p = UnitFormatter.parseDoubleSafe(proteinText).takeIf { it.isFinite() && it > 0 }
+                onSaveSingle(null, mealType, label, kcal, p, dateKey)
+            }
+        )
+    }
+}
+
+@Composable
+fun WaistEditorSheetContent(
+    existing: WaistLog?,
+    metrics: DashboardMetrics,
+    onSave: (WaistLog?, Double, String, String) -> Unit,
+    onDelete: (WaistLog) -> Unit
+) {
+    val startVal = existing?.waistCm ?: metrics.latestWaist?.waistCm ?: 85.0
+    var draftCm by remember(existing?.id) { mutableStateOf(startVal) }
+    var textVal by remember(existing?.id) { mutableStateOf(String.format(Locale.US, "%.1f", startVal)) }
+    var dateKey by remember(existing?.id) { mutableStateOf(existing?.dateKey ?: metrics.todayKey) }
+    var note by remember(existing?.id) { mutableStateOf(existing?.note.orEmpty()) }
+
+    fun nudge(delta: Double) {
+        val cur = UnitFormatter.parseDoubleSafe(textVal, draftCm)
+        val next = (cur + delta).coerceIn(40.0, 200.0)
+        draftCm = (next * 10.0).roundToInt() / 10.0
+        textVal = String.format(Locale.US, "%.1f", draftCm)
+    }
+
+    Text(if (existing != null) "Edit Lingkar Pinggang" else "Catat Lingkar Pinggang", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+    Spacer(Modifier.height(4.dp))
+    Text("Ukur seminggu sekali pagi sebelum makan untuk melacak progres saat berat terlihat stagnan.", fontSize = 12.sp, color = RfColors.TextSecondary)
+    Spacer(Modifier.height(12.dp))
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0x88080A0F))
+            .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(16.dp))
+            .padding(vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(textVal, style = tabularStyle(38f, FontWeight.Light, RfColors.TextPrimary))
+            Spacer(Modifier.width(6.dp))
+            Text("CM", color = RfColors.TextSecondary, fontSize = 14.sp, modifier = Modifier.padding(bottom = 6.dp))
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        listOf(-0.5 to "−0.5", -0.1 to "−0.1", 0.1 to "+0.1", 0.5 to "+0.5").forEach { (d, lbl) ->
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0x10FFFFFF))
+                    .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(12.dp))
+                    .clickable { nudge(d) }
+            ) {
+                Text(lbl, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
+            }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text("Tanggal", fontSize = 12.sp, color = RfColors.TextSecondary)
+            Spacer(Modifier.height(4.dp))
+            OutlinedTextField(
+                value = dateKey,
+                onValueChange = { dateKey = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = RfColors.Orange,
+                    unfocusedBorderColor = RfColors.BorderSubtle,
+                    focusedContainerColor = Color(0xFF0E1017),
+                    unfocusedContainerColor = Color(0xFF0E1017),
+                    focusedTextColor = RfColors.TextPrimary,
+                    unfocusedTextColor = RfColors.TextPrimary
+                )
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            Text("Catatan (ops.)", fontSize = 12.sp, color = RfColors.TextSecondary)
+            Spacer(Modifier.height(4.dp))
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = RfColors.Orange,
+                    unfocusedBorderColor = RfColors.BorderSubtle,
+                    focusedContainerColor = Color(0xFF0E1017),
+                    unfocusedContainerColor = Color(0xFF0E1017),
+                    focusedTextColor = RfColors.TextPrimary,
+                    unfocusedTextColor = RfColors.TextPrimary
+                )
+            )
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+    PrimaryOrangeButton(
+        text = "Simpan Lingkar Pinggang",
+        onClick = { onSave(existing, UnitFormatter.parseDoubleSafe(textVal, draftCm), dateKey, note) }
+    )
+
+    if (metrics.waistLogs.isNotEmpty()) {
+        Spacer(Modifier.height(14.dp))
+        EyebrowText("Riwayat Pinggang")
+        Spacer(Modifier.height(6.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            metrics.waistLogs.take(5).forEach { w ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0x09FFFFFF))
+                        .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 11.dp, vertical = 8.dp)
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${String.format(Locale.US, "%.1f", w.waistCm)} cm", fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+                        Text(UnitFormatter.formatShortDateId(w.dateKey) + if (w.note.isNotBlank()) " • ${w.note}" else "", fontSize = 11.sp, color = RfColors.TextMuted)
+                    }
+                    Icon(
+                        Icons.Rounded.DeleteOutline,
+                        contentDescription = "Hapus",
+                        tint = RfColors.TextMuted,
+                        modifier = Modifier.size(19.dp).clickable { onDelete(w) }
+                    )
+                }
+            }
+        }
+    }
+}

@@ -28,7 +28,11 @@ object SnapshotExporter {
         workouts: List<WorkoutSession>,
         weightLogs: List<WeightLog>,
         acwr: LoadAndPlateauEngine.AcwrResult,
-        todayKey: String = UnitFormatter.todayDateKey()
+        todayKey: String = UnitFormatter.todayDateKey(),
+        intakeLogs: List<id.ritmafit.app.model.IntakeLog> = emptyList(),
+        waterLogs: List<id.ritmafit.app.model.WaterLog> = emptyList(),
+        waistLogs: List<id.ritmafit.app.model.WaistLog> = emptyList(),
+        calorieTargetKcal: Int? = null
     ): String {
         val wUnit = profile.weightUnit
         val dUnit = profile.distanceUnit
@@ -109,6 +113,34 @@ object SnapshotExporter {
             workoutLine,
             lastRunLine
         )
+
+        if (range != SnapshotRange.LAST_RUN) {
+            val scopedIntakeByDay = intakeLogs
+                .filter { UnitFormatter.daysBetween(it.dateKey, todayKey) in 0..daysWindow && it.kcal > 0 }
+                .groupBy { it.dateKey }
+            if (scopedIntakeByDay.isNotEmpty()) {
+                val avgKcal = (scopedIntakeByDay.values.sumOf { day -> day.sumOf { it.kcal } }.toDouble() / scopedIntakeByDay.size).roundToInt()
+                val proteinDays = scopedIntakeByDay.values.mapNotNull { day ->
+                    day.mapNotNull { it.proteinG }.takeIf { it.isNotEmpty() }?.sum()
+                }
+                val proteinTxt = if (proteinDays.isNotEmpty()) {
+                    " | protein ${(proteinDays.sum() / proteinDays.size).roundToInt()}g/d"
+                } else ""
+                val targetTxt = calorieTargetKcal?.let { " | target ${it} kcal/d" }.orEmpty()
+                lines.add("Intake: avg $avgKcal kcal/d (${scopedIntakeByDay.size}d)$proteinTxt$targetTxt")
+            }
+
+            val scopedWater = waterLogs.filter { UnitFormatter.daysBetween(it.dateKey, todayKey) in 0..daysWindow && it.amountMl > 0 }
+            if (scopedWater.isNotEmpty()) {
+                val avgWater = (scopedWater.sumOf { it.amountMl }.toDouble() / scopedWater.size).roundToInt()
+                lines.add("Water: avg ${avgWater}ml/d (${scopedWater.size}d)")
+            }
+
+            val latestWaist = waistLogs.maxByOrNull { it.dateKey }
+            if (latestWaist != null) {
+                lines.add("Waist: ${String.format(Locale.US, "%.1f", latestWaist.waistCm)}cm (${latestWaist.dateKey})")
+            }
+        }
 
         if (includeNotes) {
             val notesPool = linkedSetOf<String>()

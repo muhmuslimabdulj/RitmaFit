@@ -49,7 +49,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.app.TimePickerDialog
+import androidx.compose.ui.platform.LocalContext
 import id.ritmafit.app.data.ExerciseCatalog
+import id.ritmafit.app.engine.MealTextParser
 import id.ritmafit.app.engine.MetEngine
 import id.ritmafit.app.engine.TdeeAdaptiveEngine
 import id.ritmafit.app.engine.UnitFormatter
@@ -58,8 +61,11 @@ import id.ritmafit.app.model.AppSettings
 import id.ritmafit.app.model.BackupPayload
 import id.ritmafit.app.model.DistanceUnit
 import id.ritmafit.app.model.ExerciseDef
+import id.ritmafit.app.model.IntakeLog
+import id.ritmafit.app.model.MealType
 import id.ritmafit.app.model.Profile
 import id.ritmafit.app.model.Sex
+import id.ritmafit.app.model.WaistLog
 import id.ritmafit.app.model.WeightLog
 import id.ritmafit.app.model.WeightUnit
 import id.ritmafit.app.model.WorkoutSession
@@ -77,6 +83,7 @@ import id.ritmafit.app.ui.theme.RfChip
 import id.ritmafit.app.ui.theme.RfColors
 import id.ritmafit.app.ui.theme.SecondaryDarkButton
 import id.ritmafit.app.ui.theme.tabularStyle
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -88,6 +95,11 @@ fun RitmaFitBottomSheetHost(
     settings: AppSettings,
     onDismiss: () -> Unit,
     onSaveWeight: (WeightLog?, Double, String, String, Boolean, Boolean, Boolean, String) -> Unit,
+    onSaveMeal: (IntakeLog?, MealType, String, Int, Double?, String) -> Unit,
+    onSaveParsedMeals: (List<MealTextParser.ParsedMealItem>, MealType, String) -> Unit,
+    onDeleteMeal: (IntakeLog) -> Unit,
+    onSaveWaist: (WaistLog?, Double, String, String) -> Unit,
+    onDeleteWaist: (WaistLog) -> Unit,
     onStartExercise: (ExerciseDef) -> Unit,
     onSaveManualWorkout: (WorkoutSession?, String, String, String, Int, Double, Int, Int?, String) -> Unit,
     onSwitchProfile: (String) -> Unit,
@@ -98,7 +110,9 @@ fun RitmaFitBottomSheetHost(
     onSetWeightUnit: (WeightUnit) -> Unit,
     onSetDistanceUnit: (DistanceUnit) -> Unit,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
-    onSaveWeeklyGoals: (Int, Int, Double, Int?) -> Unit,
+    onToggleNotifications: (Boolean) -> Unit,
+    onSendTestNotification: () -> Unit,
+    onSaveWeeklyGoals: (Int, Int, Double, Int?, Int?, Int?, Int) -> Unit,
     onResetTdee: () -> Unit,
     onClearDemo: () -> Unit,
     onConfirmImportActivity: (WorkoutSession) -> Unit,
@@ -123,13 +137,18 @@ fun RitmaFitBottomSheetHost(
         ) {
             when (sheet) {
                 is ActiveSheet.WeightEditor -> WeightEditorSheetContent(sheet.existing, metrics, onSaveWeight)
+                is ActiveSheet.MealEditor -> MealEditorSheetContent(
+                    sheet.existing, sheet.defaultMealType, metrics, onSaveMeal, onSaveParsedMeals, onDeleteMeal
+                )
+                is ActiveSheet.WaistEditor -> WaistEditorSheetContent(sheet.existing, metrics, onSaveWaist, onDeleteWaist)
                 is ActiveSheet.ExerciseDetail -> ExerciseDetailContent(sheet.exercise, metrics, onStartExercise)
                 is ActiveSheet.ManualWorkout -> ManualWorkoutContent(sheet.existing, metrics, onSaveManualWorkout)
                 is ActiveSheet.ProfileManager -> ProfileManagerContent(
                     sheet, metrics, allProfiles, onSwitchProfile, onEditProfile, onNewProfile, onDeleteProfile, onSaveProfile
                 )
                 ActiveSheet.Settings -> SettingsContent(
-                    metrics, settings, onSetWeightUnit, onSetDistanceUnit, onUpdateSettings, onSaveWeeklyGoals, onResetTdee, onClearDemo
+                    metrics, settings, onSetWeightUnit, onSetDistanceUnit, onUpdateSettings,
+                    onToggleNotifications, onSendTestNotification, onSaveWeeklyGoals, onResetTdee, onClearDemo
                 )
                 is ActiveSheet.ImportActivityPreview -> ImportActivityContent(sheet, metrics, onConfirmImportActivity)
                 is ActiveSheet.ImportJsonPreview -> ImportJsonContent(sheet.payload, onConfirmRestoreJson)
@@ -499,16 +518,26 @@ private fun SettingsContent(
     onSetWeightUnit: (WeightUnit) -> Unit,
     onSetDistanceUnit: (DistanceUnit) -> Unit,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
-    onSaveGoals: (Int, Int, Double, Int?) -> Unit,
+    onToggleNotifications: (Boolean) -> Unit,
+    onSendTestNotification: () -> Unit,
+    onSaveGoals: (Int, Int, Double, Int?, Int?, Int?, Int) -> Unit,
     onResetTdee: () -> Unit,
     onClearDemo: () -> Unit
 ) {
+    val context = LocalContext.current
     val p = metrics.profile
     val bmr = TdeeAdaptiveEngine.calculateBmrMifflin(metrics.latestWeight.weightKg, p.heightCm, p.age, p.sex)
     var wGoal by remember(p.id) { mutableStateOf(p.weeklyWeightLogsGoal.toString()) }
     var sGoal by remember(p.id) { mutableStateOf(p.weeklySessionsGoal.toString()) }
-    var dGoal by remember(p.id) { mutableStateOf(String.format(java.util.Locale.US, "%.1f", UnitFormatter.fromKm(p.weeklyDistanceGoalKm, p.distanceUnit))) }
+    var dGoal by remember(p.id) { mutableStateOf(String.format(Locale.US, "%.1f", UnitFormatter.fromKm(p.weeklyDistanceGoalKm, p.distanceUnit))) }
     var intake by remember(p.id) { mutableStateOf(p.estimatedDailyIntakeKcal?.toString().orEmpty()) }
+    var calTarget by remember(p.id) { mutableStateOf(p.dailyCalorieTargetKcal?.toString().orEmpty()) }
+    var protGoal by remember(p.id) { mutableStateOf(p.dailyProteinGoalG?.toString().orEmpty()) }
+    var waterGoal by remember(p.id) { mutableStateOf(p.dailyWaterGoalMl.toString()) }
+
+    fun pickTime(curH: Int, curM: Int, onPicked: (Int, Int) -> Unit) {
+        TimePickerDialog(context, { _, h, m -> onPicked(h, m) }, curH, curM, true).show()
+    }
 
     Text("Pengaturan", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
     Spacer(Modifier.height(10.dp))
@@ -526,29 +555,97 @@ private fun SettingsContent(
             RfChip("mi", p.distanceUnit == DistanceUnit.MI, accentPurple = true, onClick = { onSetDistanceUnit(DistanceUnit.MI) })
         }
     }
-    Spacer(Modifier.height(8.dp))
+
+    Spacer(Modifier.height(10.dp))
+    EyebrowText("Notifikasi Pengingat")
+    SwitchRow("Aktifkan Pengingat", settings.notifEnabled, onToggleNotifications)
+    if (settings.notifEnabled) {
+        ReminderTimeRow(
+            label = "Timbang Pagi",
+            checked = settings.notifMorningEnabled,
+            hour = settings.notifMorningHour,
+            minute = settings.notifMorningMin,
+            onToggle = { v -> onUpdateSettings { it.copy(notifMorningEnabled = v) } },
+            onPickTime = {
+                pickTime(settings.notifMorningHour, settings.notifMorningMin) { h, m ->
+                    onUpdateSettings { it.copy(notifMorningHour = h, notifMorningMin = m) }
+                }
+            }
+        )
+        ReminderTimeRow(
+            label = "Jadwal Latihan",
+            checked = settings.notifWorkoutEnabled,
+            hour = settings.notifWorkoutHour,
+            minute = settings.notifWorkoutMin,
+            onToggle = { v -> onUpdateSettings { it.copy(notifWorkoutEnabled = v) } },
+            onPickTime = {
+                pickTime(settings.notifWorkoutHour, settings.notifWorkoutMin) { h, m ->
+                    onUpdateSettings { it.copy(notifWorkoutHour = h, notifWorkoutMin = m) }
+                }
+            }
+        )
+        ReminderTimeRow(
+            label = "Catatan Makan",
+            checked = settings.notifMealEnabled,
+            hour = settings.notifMealHour,
+            minute = settings.notifMealMin,
+            onToggle = { v -> onUpdateSettings { it.copy(notifMealEnabled = v) } },
+            onPickTime = {
+                pickTime(settings.notifMealHour, settings.notifMealMin) { h, m ->
+                    onUpdateSettings { it.copy(notifMealHour = h, notifMealMin = m) }
+                }
+            }
+        )
+        ReminderTimeRow(
+            label = "Evaluasi Minggu",
+            checked = settings.notifWeeklyEnabled,
+            hour = settings.notifWeeklyHour,
+            minute = settings.notifWeeklyMin,
+            onToggle = { v -> onUpdateSettings { it.copy(notifWeeklyEnabled = v) } },
+            onPickTime = {
+                pickTime(settings.notifWeeklyHour, settings.notifWeeklyMin) { h, m ->
+                    onUpdateSettings { it.copy(notifWeeklyHour = h, notifWeeklyMin = m) }
+                }
+            }
+        )
+        Spacer(Modifier.height(6.dp))
+        SecondaryDarkButton("Kirim Tes Notifikasi", onClick = onSendTestNotification, modifier = Modifier.fillMaxWidth())
+    }
+
+    Spacer(Modifier.height(10.dp))
     EyebrowText("Timer & Perhitungan")
     SwitchRow("Suara Timer", settings.soundEnabled) { v -> onUpdateSettings { it.copy(soundEnabled = v) } }
     SwitchRow("TDEE Adaptif Otomatis", settings.adaptiveTdeeEnabled) { v -> onUpdateSettings { it.copy(adaptiveTdeeEnabled = v) } }
     SwitchRow("Deteksi Fluktuasi / Retensi Air", settings.noiseDetectionEnabled) { v -> onUpdateSettings { it.copy(noiseDetectionEnabled = v) } }
 
     Spacer(Modifier.height(10.dp))
+    EyebrowText("Target Harian & Mingguan")
+    Spacer(Modifier.height(6.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        RfTextField("Target Log Berat/mgg", wGoal, { wGoal = it }, Modifier.weight(1f), KeyboardType.Number)
-        RfTextField("Target Sesi/mgg", sGoal, { sGoal = it }, Modifier.weight(1f), KeyboardType.Number)
+        RfTextField("Target Kalori (ops.)", calTarget, { calTarget = it }, Modifier.weight(1f), KeyboardType.Number, "Otomatis")
+        RfTextField("Target Protein (g)", protGoal, { protGoal = it }, Modifier.weight(1f), KeyboardType.Number, "Otomatis")
     }
     Spacer(Modifier.height(8.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        RfTextField("Target Jarak (${p.distanceUnit.label})", dGoal, { dGoal = it }, Modifier.weight(1f), KeyboardType.Decimal)
+        RfTextField("Target Air (ml)", waterGoal, { waterGoal = it }, Modifier.weight(1f), KeyboardType.Number)
         RfTextField("Asupan Est. (kkal)", intake, { intake = it }, Modifier.weight(1f), KeyboardType.Number)
     }
+    Spacer(Modifier.height(8.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        RfTextField("Log Berat/mgg", wGoal, { wGoal = it }, Modifier.weight(1f), KeyboardType.Number)
+        RfTextField("Sesi/mgg", sGoal, { sGoal = it }, Modifier.weight(1f), KeyboardType.Number)
+        RfTextField("Jarak (${p.distanceUnit.label})", dGoal, { dGoal = it }, Modifier.weight(1f), KeyboardType.Decimal)
+    }
     Spacer(Modifier.height(10.dp))
-    SecondaryDarkButton("Simpan Target Mingguan", onClick = {
+    SecondaryDarkButton("Simpan Target", onClick = {
         onSaveGoals(
             wGoal.toIntOrNull() ?: 5,
             sGoal.toIntOrNull() ?: 4,
             UnitFormatter.toKm(UnitFormatter.parseDoubleSafe(dGoal, 10.0), p.distanceUnit),
-            intake.trim().toIntOrNull()
+            intake.trim().toIntOrNull(),
+            calTarget.trim().toIntOrNull(),
+            protGoal.trim().toIntOrNull(),
+            waterGoal.toIntOrNull() ?: 2000
         )
     }, modifier = Modifier.fillMaxWidth())
 
@@ -565,6 +662,43 @@ private fun SettingsContent(
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         SecondaryDarkButton("Reset TDEE", onClick = onResetTdee, modifier = Modifier.weight(1f))
         SecondaryDarkButton("Hapus Data Demo", onClick = onClearDemo, modifier = Modifier.weight(1f), isDanger = true)
+    }
+}
+
+@Composable
+private fun ReminderTimeRow(
+    label: String,
+    checked: Boolean,
+    hour: Int,
+    minute: Int,
+    onToggle: (Boolean) -> Unit,
+    onPickTime: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, fontSize = 13.sp, color = RfColors.TextSecondary, modifier = Modifier.weight(1f))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0x14FFFFFF))
+                .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(10.dp))
+                .clickable(enabled = checked, onClick = onPickTime)
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Text(
+                String.format(Locale.US, "%02d:%02d", hour, minute),
+                style = tabularStyle(12.5f, FontWeight.SemiBold, if (checked) RfColors.TextPrimary else RfColors.TextMuted)
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onToggle,
+            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = RfColors.Orange)
+        )
     }
 }
 
@@ -608,7 +742,8 @@ private fun ImportJsonContent(
         "Profil: ${payload.profiles.size}\n" +
             "Log Berat: ${payload.weightLogs.size}\n" +
             "Sesi Latihan: ${payload.workouts.size}\n" +
-            "Asupan: ${payload.intakeLogs.size}"
+            "Catatan Makan: ${payload.intakeLogs.size}\n" +
+            "Air Minum: ${payload.waterLogs.size} | Pinggang: ${payload.waistLogs.size}"
     )
     Spacer(Modifier.height(14.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {

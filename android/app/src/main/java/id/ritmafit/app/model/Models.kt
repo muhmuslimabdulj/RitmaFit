@@ -59,6 +59,9 @@ data class Profile(
     val weeklyWeightLogsGoal: Int = 5,
     val weeklySessionsGoal: Int = 4,
     val weeklyDistanceGoalKm: Double = 10.0,
+    val dailyCalorieTargetKcal: Int? = null,
+    val dailyProteinGoalG: Int? = null,
+    val dailyWaterGoalMl: Int = 2000,
     val weightUnit: WeightUnit = WeightUnit.KG,
     val distanceUnit: DistanceUnit = DistanceUnit.KM,
     val isDemo: Boolean = false,
@@ -123,11 +126,43 @@ data class WorkoutSession(
 )
 
 @Serializable
+enum class MealType(val labelId: String) {
+    BREAKFAST("Sarapan"),
+    LUNCH("Makan Siang"),
+    DINNER("Makan Malam"),
+    SNACK("Camilan"),
+    OTHER("Lainnya")
+}
+
+@Serializable
 data class IntakeLog(
     val id: String,
     val profileId: String,
     val dateKey: String,
     val kcal: Int,
+    val isDemo: Boolean = false,
+    val mealType: MealType = MealType.OTHER,
+    val label: String = "",
+    val proteinG: Double? = null,
+    val timestampIso: String = ""
+)
+
+@Serializable
+data class WaterLog(
+    val id: String,
+    val profileId: String,
+    val dateKey: String,
+    val amountMl: Int,
+    val isDemo: Boolean = false
+)
+
+@Serializable
+data class WaistLog(
+    val id: String,
+    val profileId: String,
+    val dateKey: String,
+    val waistCm: Double,
+    val note: String = "",
     val isDemo: Boolean = false
 )
 
@@ -168,13 +203,27 @@ data class AppSettings(
     val autoSwitchSideSec: Int = 3,
     val coachGoal: CoachGoal = CoachGoal.BALANCED,
     val readinessDateKey: String = "",
-    val readinessLevel: ReadinessLevel = ReadinessLevel.READY
+    val readinessLevel: ReadinessLevel = ReadinessLevel.READY,
+    val notifEnabled: Boolean = false,
+    val notifMorningEnabled: Boolean = true,
+    val notifMorningHour: Int = 6,
+    val notifMorningMin: Int = 30,
+    val notifWorkoutEnabled: Boolean = true,
+    val notifWorkoutHour: Int = 17,
+    val notifWorkoutMin: Int = 0,
+    val notifMealEnabled: Boolean = true,
+    val notifMealHour: Int = 20,
+    val notifMealMin: Int = 30,
+    val notifWeeklyEnabled: Boolean = true,
+    val notifWeeklyHour: Int = 19,
+    val notifWeeklyMin: Int = 30,
+    val defaultDeficitKcal: Int = 400
 )
 
 @Serializable
 data class BackupPayload(
     val app: String = "RitmaFit",
-    val schemaVersion: Int = 1,
+    val schemaVersion: Int = 2,
     val exportedAtIso: String = "",
     val activeProfileId: String = "",
     val hasDemoData: Boolean = false,
@@ -183,7 +232,9 @@ data class BackupPayload(
     val weightLogs: List<WeightLog> = emptyList(),
     val workouts: List<WorkoutSession> = emptyList(),
     val intakeLogs: List<IntakeLog> = emptyList(),
-    val schedules: List<WeeklySchedule> = emptyList()
+    val schedules: List<WeeklySchedule> = emptyList(),
+    val waterLogs: List<WaterLog> = emptyList(),
+    val waistLogs: List<WaistLog> = emptyList()
 )
 
 data class ExerciseDef(
