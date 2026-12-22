@@ -54,10 +54,10 @@ jobs:
           TAG="latest"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" RitmaFit-debug.apk --clobber
-            gh release edit "$TAG" --title "RitmaFit v2.2" --notes "Build otomatis dari commit \`${GITHUB_SHA::7}\`. Unduh langsung **RitmaFit-debug.apk**."
+            gh release edit "$TAG" --title "RitmaFit v2.3" --notes "Build otomatis dari commit \`${GITHUB_SHA::7}\`. Unduh langsung **RitmaFit-debug.apk**."
           else
             gh release create "$TAG" RitmaFit-debug.apk \
-              --title "RitmaFit v2.2" \
+              --title "RitmaFit v2.3" \
               --notes "Build otomatis dari commit \`${GITHUB_SHA::7}\`." \
               --latest
           fi

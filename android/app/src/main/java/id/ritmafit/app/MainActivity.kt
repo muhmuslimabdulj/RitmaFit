@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,7 +31,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Home
@@ -50,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,7 +63,6 @@ import id.ritmafit.app.engine.UnitFormatter
 import id.ritmafit.app.ui.ActiveSheet
 import id.ritmafit.app.ui.AppTab
 import id.ritmafit.app.ui.MainViewModel
-import id.ritmafit.app.ui.components.UiTourOverlay
 import id.ritmafit.app.ui.screens.GuidedPlayerOverlay
 import id.ritmafit.app.ui.screens.HistoryExportScreen
 import id.ritmafit.app.ui.screens.RitmaFitBottomSheetHost
@@ -222,10 +222,8 @@ class MainActivity : ComponentActivity() {
                         },
                         topBar = {
                             RitmaTopBar(
-                                dateLabel = UnitFormatter.formatShortDateId(metrics.todayKey),
                                 profileName = metrics.profile.name,
                                 onOpenProfiles = { viewModel.openSheet(ActiveSheet.ProfileManager()) },
-                                onOpenTour = viewModel::startTour,
                                 onOpenSettings = { viewModel.openSheet(ActiveSheet.Settings) }
                             )
                         },
@@ -362,7 +360,6 @@ class MainActivity : ComponentActivity() {
                             onSaveWeeklyGoals = viewModel::saveWeeklyGoals,
                             onResetTdee = viewModel::resetBaselineTdee,
                             onClearDemo = viewModel::clearDemoData,
-                            onStartTour = viewModel::startTour,
                             onConfirmImportActivity = viewModel::confirmImportActivity,
                             onConfirmRestoreJson = viewModel::confirmRestoreJson
                         )
@@ -382,16 +379,6 @@ class MainActivity : ComponentActivity() {
                             onClose = viewModel::closePlayerWithGuard
                         )
                     }
-
-                    // Panduan Interaktif (UI Tour)
-                    if (ui.showTour && player == null) {
-                        UiTourOverlay(
-                            stepIndex = ui.tourStep,
-                            onNext = viewModel::nextTourStep,
-                            onPrev = viewModel::prevTourStep,
-                            onSkip = viewModel::finishTour
-                        )
-                    }
                 }
             }
         }
@@ -400,10 +387,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun RitmaTopBar(
-    dateLabel: String,
     profileName: String,
     onOpenProfiles: () -> Unit,
-    onOpenTour: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     Row(
@@ -415,24 +400,13 @@ private fun RitmaTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "RitmaFit",
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.3).sp,
-                color = RfColors.TextPrimary,
-                maxLines = 1
-            )
-            Text(
-                text = dateLabel,
-                fontSize = 11.5.sp,
-                color = RfColors.TextMuted,
-                maxLines = 1
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Image(
+            painter = painterResource(R.drawable.ic_launcher),
+            contentDescription = "RitmaFit",
+            modifier = Modifier.size(40.dp)
+        )
+        Spacer(Modifier.width(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -441,10 +415,10 @@ private fun RitmaTopBar(
                     .background(RfColors.CardDark)
                     .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(999.dp))
                     .clickable(onClick = onOpenProfiles)
-                    .padding(start = 6.dp, end = 11.dp, top = 5.dp, bottom = 5.dp)
+                    .padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp)
             ) {
                 AvatarCircle(UnitFormatter.initialsOf(profileName), 28.dp)
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(7.dp))
                 Text(
                     profileName,
                     fontSize = 12.5.sp,
@@ -452,19 +426,8 @@ private fun RitmaTopBar(
                     color = RfColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 92.dp)
+                    modifier = Modifier.widthIn(max = 140.dp)
                 )
-            }
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(RfColors.CardDark)
-                    .border(1.dp, RfColors.BorderSubtle, CircleShape)
-                    .clickable(onClick = onOpenTour)
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = "Panduan", tint = RfColors.TextSecondary, modifier = Modifier.size(19.dp))
             }
             Box(
                 contentAlignment = Alignment.Center,

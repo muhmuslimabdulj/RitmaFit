@@ -101,7 +101,6 @@ fun RitmaFitBottomSheetHost(
     onSaveWeeklyGoals: (Int, Int, Double, Int?) -> Unit,
     onResetTdee: () -> Unit,
     onClearDemo: () -> Unit,
-    onStartTour: () -> Unit,
     onConfirmImportActivity: (WorkoutSession) -> Unit,
     onConfirmRestoreJson: (BackupPayload, Boolean) -> Unit
 ) {
@@ -130,7 +129,7 @@ fun RitmaFitBottomSheetHost(
                     sheet, metrics, allProfiles, onSwitchProfile, onEditProfile, onNewProfile, onDeleteProfile, onSaveProfile
                 )
                 ActiveSheet.Settings -> SettingsContent(
-                    metrics, settings, onSetWeightUnit, onSetDistanceUnit, onUpdateSettings, onSaveWeeklyGoals, onResetTdee, onClearDemo, onStartTour
+                    metrics, settings, onSetWeightUnit, onSetDistanceUnit, onUpdateSettings, onSaveWeeklyGoals, onResetTdee, onClearDemo
                 )
                 is ActiveSheet.ImportActivityPreview -> ImportActivityContent(sheet, metrics, onConfirmImportActivity)
                 is ActiveSheet.ImportJsonPreview -> ImportJsonContent(sheet.payload, onConfirmRestoreJson)
@@ -502,8 +501,7 @@ private fun SettingsContent(
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onSaveGoals: (Int, Int, Double, Int?) -> Unit,
     onResetTdee: () -> Unit,
-    onClearDemo: () -> Unit,
-    onStartTour: () -> Unit
+    onClearDemo: () -> Unit
 ) {
     val p = metrics.profile
     val bmr = TdeeAdaptiveEngine.calculateBmrMifflin(metrics.latestWeight.weightKg, p.heightCm, p.age, p.sex)
@@ -553,9 +551,6 @@ private fun SettingsContent(
             intake.trim().toIntOrNull()
         )
     }, modifier = Modifier.fillMaxWidth())
-
-    Spacer(Modifier.height(10.dp))
-    SecondaryDarkButton("Mulai Panduan Aplikasi", onClick = onStartTour, modifier = Modifier.fillMaxWidth())
 
     Spacer(Modifier.height(12.dp))
     FormulaBox(
