@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="rf_bg_dark">#0B0C10</color>
+    <color name="rf_card_dark">#14161E</color>
+    <color name="rf_orange">#FF6A1A</color>
+    <color name="rf_purple">#7C5CFF</color>
+</resources>

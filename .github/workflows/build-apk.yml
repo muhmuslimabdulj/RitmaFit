@@ -1,0 +1,82 @@
+name: Build RitmaFit APK & Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build standalone web bundle
+        run: npm run bundle
+
+      - name: Sync PWA assets into Android WebView
+        run: npm run sync-android
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle 8.8
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.8'
+
+      - name: Build Debug APK
+        working-directory: android
+        run: gradle assembleDebug --no-daemon
+
+      - name: Rename APK for easy download
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk RitmaFit-debug.apk
+          ls -lh RitmaFit-debug.apk dist/ritmafit-standalone.html
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RitmaFit-debug-apk
+          path: RitmaFit-debug.apk
+          if-no-files-found: error
+
+      - name: Upload Standalone HTML Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RitmaFit-standalone-html
+          path: dist/ritmafit-standalone.html
+          if-no-files-found: error
+
+      - name: Publish latest downloadable Release
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="latest"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" RitmaFit-debug.apk dist/ritmafit-standalone.html --clobber
+            gh release edit "$TAG" --title "RitmaFit Latest Build" --notes "Build otomatis terbaru dari commit \`${GITHUB_SHA::7}\` (${GITHUB_EVENT_NAME}). Unduh langsung **RitmaFit-debug.apk** untuk Android atau **ritmafit-standalone.html** untuk browser."
+          else
+            gh release create "$TAG" RitmaFit-debug.apk dist/ritmafit-standalone.html \
+              --title "RitmaFit Latest Build" \
+              --notes "Build otomatis terbaru dari commit \`${GITHUB_SHA::7}\`. Unduh langsung **RitmaFit-debug.apk** untuk Android atau **ritmafit-standalone.html** untuk browser." \
+              --latest
+          fi

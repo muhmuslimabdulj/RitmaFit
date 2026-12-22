@@ -1,0 +1,15 @@
+# Node / Local
+node_modules/
+*.log
+.DS_Store
+
+# Android Studio / Gradle local outputs
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/.idea/
+*.iml
+
+# Optional standalone preview outputs (rebuilt cleanly by CI)
+dist/

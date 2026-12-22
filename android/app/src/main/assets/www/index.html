@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0B0C10">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="RitmaFit — Aplikasi kebugaran lokal offline-first dengan kalkulator MET deterministik, tren berat EMA, peta beban otot, panduan latihan 20 gerakan, dan impor/ekspor GPX/TCX/CSV/JSON.">
+  <title>RitmaFit — Kebugaran Lokal &amp; Offline-First</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+  <link rel="stylesheet" href="./styles/main.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <main id="main-content" aria-live="polite">
+      <div class="empty-state" style="padding-top: 80px;">
+        <h4>Memuat RitmaFit…</h4>
+        <p>Menyiapkan penyimpanan lokal offline.</p>
+      </div>
+    </main>
+  </div>
+
+  <!-- Input file tersembunyi untuk Impor GPX/TCX/JSON -->
+  <input type="file" id="hidden-file-input" class="hidden" aria-hidden="true">
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

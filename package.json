@@ -1,0 +1,13 @@
+{
+  "name": "ritmafit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Aplikasi kebugaran offline-first, multi-user lokal, tanpa API key dan tanpa login (PWA + Android Kotlin WebView).",
+  "scripts": {
+    "dev": "python3 -m http.server 4173 --directory web",
+    "test": "node --test tests/core.test.mjs",
+    "bundle": "node scripts/build-bundle.mjs",
+    "sync-android": "node scripts/sync-android.mjs"
+  }
+}
