@@ -1,209 +1,502 @@
 package id.ritmafit.app
 
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Color
-import android.net.Uri
 import android.os.Bundle
-import android.webkit.JavascriptInterface
-import android.webkit.ValueCallback
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import androidx.activity.OnBackPressedCallback
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
-import androidx.webkit.WebViewAssetLoader
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import id.ritmafit.app.engine.GpxTcxCodec
+import id.ritmafit.app.engine.UnitFormatter
+import id.ritmafit.app.ui.ActiveSheet
+import id.ritmafit.app.ui.AppTab
+import id.ritmafit.app.ui.MainViewModel
+import id.ritmafit.app.ui.screens.GuidedPlayerOverlay
+import id.ritmafit.app.ui.screens.HistoryExportScreen
+import id.ritmafit.app.ui.screens.RitmaFitBottomSheetHost
+import id.ritmafit.app.ui.screens.TodayScreen
+import id.ritmafit.app.ui.screens.TrainScreen
+import id.ritmafit.app.ui.theme.AvatarCircle
+import id.ritmafit.app.ui.theme.RfColors
+import id.ritmafit.app.ui.theme.RitmaFitTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
-/**
- * RitmaFit Android Host — Offline-First WebView Shell.
- *
- * - Memuat aset lokal `assets/www/` melalui WebViewAssetLoader pada origin HTTPS aman
- *   (`https://appassets.androidplatform.net/assets/www/index.html`) sehingga ES modules,
- *   IndexedDB, localStorage, dan Web Audio API berjalan penuh tanpa server eksternal.
- * - Mendukung file picker native untuk impor GPX / TCX / CSV / JSON.
- * - Menyediakan jembatan `window.RitmaFitNative.shareText(...)` untuk Share Sheet Android.
- */
-class MainActivity : AppCompatActivity() {
+class MainActivity : ComponentActivity() {
 
-    private lateinit var webView: WebView
-    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private val viewModel: MainViewModel by viewModels()
+    private var pendingImportMode: String = "gpx"
+    private var pendingExportContent: String = ""
+    private var pendingExportMime: String = "text/plain"
 
-    private val filePickerLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val callback = filePathCallback ?: return@registerForActivityResult
-        filePathCallback = null
-
-        val uris = if (result.resultCode == RESULT_OK) {
-            val data = result.data
-            when {
-                data?.clipData != null -> {
-                    Array(data.clipData!!.itemCount) { i -> data.clipData!!.getItemAt(i).uri }
-                }
-                data?.data != null -> arrayOf(data.data!!)
-                else -> null
+    private val openDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val content = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                }.getOrNull()
             }
-        } else {
-            null
+            if (content == null) {
+                viewModel.notifyMessage("Gagal membaca file terpilih.")
+            } else {
+                viewModel.handleImportedText(content, pendingImportMode)
+            }
         }
-        callback.onReceiveValue(uris)
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
+    private val createDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("*/*")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val text = pendingExportContent
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(text) }
+                    true
+                }.getOrDefault(false)
+            }
+            viewModel.notifyMessage(if (ok) "File berhasil disimpan ke perangkat." else "Gagal menyimpan file.")
+        }
+    }
+
+    private fun launchImport(mode: String) {
+        pendingImportMode = mode
+        openDocumentLauncher.launch(
+            arrayOf(
+                "application/gpx+xml",
+                "application/vnd.garmin.tcx+xml",
+                "application/json",
+                "text/xml",
+                "application/xml",
+                "text/plain",
+                "*/*"
+            )
+        )
+    }
+
+    private fun launchSaveFile(filename: String, content: String, mimeType: String) {
+        pendingExportContent = content
+        pendingExportMime = mimeType
+        createDocumentLauncher.launch(filename)
+    }
+
+    private fun shareViaFileProvider(filename: String, content: String, mimeType: String) {
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val safeName = filename.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                    val dir = File(cacheDir, "exports").apply { mkdirs() }
+                    val file = File(dir, safeName)
+                    file.writeText(content, Charsets.UTF_8)
+                    val uri = FileProvider.getUriForFile(this@MainActivity, "${packageName}.fileprovider", file)
+                    withContext(Dispatchers.Main) {
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = mimeType
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_TITLE, safeName)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(Intent.createChooser(intent, "Bagikan $safeName"))
+                    }
+                    true
+                }.getOrDefault(false)
+            }
+            if (!ok) viewModel.notifyMessage("Gagal membuka menu bagikan file.")
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        val bgDark = Color.parseColor("#0B0C10")
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(bgDark),
+            navigationBarStyle = SystemBarStyle.dark(bgDark)
+        )
         super.onCreate(savedInstanceState)
 
-        // Tema gelap penuh #0B0C10 + edge-to-edge system bars
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = Color.parseColor("#0B0C10")
-        window.navigationBarColor = Color.parseColor("#0B0C10")
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
-        }
+        setContent {
+            RitmaFitTheme {
+                val ui by viewModel.uiState.collectAsStateWithLifecycle()
+                val snackbarHostState = remember { SnackbarHostState() }
 
-        val assetLoader = WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
-            .build()
-
-        webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#0B0C10"))
-            overScrollMode = WebView.OVER_SCROLL_NEVER
-
-            settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                databaseEnabled = true
-                allowFileAccess = false
-                allowContentAccess = true
-                mediaPlaybackRequiresUserGesture = false
-                cacheMode = WebSettings.LOAD_DEFAULT
-                useWideViewPort = true
-                loadWithOverviewMode = true
-                setSupportZoom(false)
-            }
-
-            addJavascriptInterface(RitmaFitNativeBridge(), "RitmaFitNative")
-
-            webViewClient = object : WebViewClient() {
-                override fun shouldInterceptRequest(
-                    view: WebView,
-                    request: WebResourceRequest
-                ): WebResourceResponse? {
-                    return assetLoader.shouldInterceptRequest(request.url)
+                LaunchedEffect(Unit) {
+                    viewModel.toasts.collect { ev ->
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        val res = snackbarHostState.showSnackbar(
+                            message = ev.message,
+                            actionLabel = if (ev.undoAction != null) "Urungkan" else null,
+                            duration = if (ev.undoAction != null) SnackbarDuration.Long else SnackbarDuration.Short
+                        )
+                        if (res == SnackbarResult.ActionPerformed) {
+                            ev.undoAction?.invoke()
+                        }
+                    }
                 }
 
-                override fun shouldOverrideUrlLoading(
-                    view: WebView,
-                    request: WebResourceRequest
-                ): Boolean {
-                    // Kunci navigasi hanya pada aset lokal offline
-                    return request.url.host != "appassets.androidplatform.net"
+                val metrics = ui.metrics
+                val snapshot = ui.snapshot
+                if (ui.loading || metrics == null || snapshot == null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(RfColors.BgRoot),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = RfColors.Orange)
+                            Spacer(Modifier.height(12.dp))
+                            Text("Memuat RitmaFit (Room Lokal)…", color = RfColors.TextSecondary, fontSize = 13.sp)
+                        }
+                    }
+                    return@RitmaFitTheme
                 }
-            }
 
-            webChromeClient = object : WebChromeClient() {
-                override fun onShowFileChooser(
-                    webView: WebView?,
-                    callback: ValueCallback<Array<Uri>>?,
-                    fileChooserParams: FileChooserParams?
-                ): Boolean {
-                    filePathCallback?.onReceiveValue(null)
-                    filePathCallback = callback
+                val snapshotText = remember(
+                    ui.snapshotRange,
+                    ui.snapshotIncludeNotes,
+                    metrics
+                ) { viewModel.buildSnapshotText() }
 
-                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "*/*"
-                        putExtra(
-                            Intent.EXTRA_MIME_TYPES,
-                            arrayOf(
-                                "application/gpx+xml",
-                                "application/vnd.garmin.tcx+xml",
-                                "application/json",
-                                "text/xml",
-                                "application/xml",
-                                "text/csv",
-                                "text/plain",
-                                "application/octet-stream"
+                Box(Modifier.fillMaxSize().background(RfColors.BgRoot)) {
+                    Scaffold(
+                        containerColor = RfColors.BgRoot,
+                        snackbarHost = {
+                            SnackbarHost(hostState = snackbarHostState)
+                        },
+                        topBar = {
+                            RitmaTopBar(
+                                profileName = metrics.profile.name,
+                                onOpenProfiles = { viewModel.openSheet(ActiveSheet.ProfileManager()) },
+                                onOpenSettings = { viewModel.openSheet(ActiveSheet.Settings) }
                             )
+                        },
+                        bottomBar = {
+                            RitmaBottomBar(
+                                activeTab = ui.tab,
+                                onSelectTab = viewModel::selectTab
+                            )
+                        }
+                    ) { innerPadding ->
+                        when (ui.tab) {
+                            AppTab.TODAY -> TodayScreen(
+                                metrics = metrics,
+                                hasDemoData = snapshot.hasDemoData,
+                                noiseDetectionEnabled = snapshot.settings.noiseDetectionEnabled,
+                                selectedPresetId = ui.selectedPresetId,
+                                selectedScale = ui.selectedScale,
+                                bodyFront = ui.bodyFront,
+                                selectedMuscle = ui.selectedMuscle,
+                                showFormulaCard = ui.showFormulaCard,
+                                onClearDemo = viewModel::clearDemoData,
+                                onOpenWeightSheet = { viewModel.openSheet(ActiveSheet.WeightEditor()) },
+                                onOpenManualWorkout = { viewModel.openSheet(ActiveSheet.ManualWorkout()) },
+                                onSelectPreset = viewModel::selectPreset,
+                                onSelectScale = viewModel::selectScale,
+                                onStartPreset = viewModel::startPreset,
+                                onBodySide = viewModel::setBodySide,
+                                onSelectMuscle = viewModel::selectMuscle,
+                                onFilterMuscleExercises = viewModel::jumpToMuscleExercises,
+                                onToggleFormulaCard = viewModel::toggleFormulaCard,
+                                contentPadding = innerPadding
+                            )
+                            AppTab.TRAIN -> TrainScreen(
+                                metrics = metrics,
+                                subView = ui.trainSubView,
+                                filter = ui.trainFilter,
+                                searchQuery = ui.trainSearch,
+                                muscleFilter = ui.trainMuscleFilter,
+                                onSelectSubView = viewModel::setTrainSubView,
+                                onSelectFilter = viewModel::setTrainFilter,
+                                onSearchChange = viewModel::setTrainSearch,
+                                onClearMuscleFilter = viewModel::clearMuscleFilter,
+                                onOpenExercise = { viewModel.openSheet(ActiveSheet.ExerciseDetail(it)) },
+                                onStartPreset = { viewModel.startPreset(it, 1.0) },
+                                onUpdateSchedule = viewModel::updateScheduleDay,
+                                onOpenManualWorkout = { viewModel.openSheet(ActiveSheet.ManualWorkout()) },
+                                contentPadding = innerPadding
+                            )
+                            AppTab.HISTORY -> HistoryExportScreen(
+                                metrics = metrics,
+                                subView = ui.historySubView,
+                                rangeDays = ui.historyRangeDays,
+                                showSma = ui.showSmaLine,
+                                chartSelectedIdx = ui.chartSelectedIdx,
+                                sessionFilter = ui.sessionFilter,
+                                snapshotRange = ui.snapshotRange,
+                                snapshotIncludeNotes = ui.snapshotIncludeNotes,
+                                snapshotText = snapshotText,
+                                onSelectSubView = viewModel::setHistorySubView,
+                                onSelectRangeDays = viewModel::setHistoryRangeDays,
+                                onToggleSma = viewModel::toggleSmaLine,
+                                onSelectChartIdx = viewModel::selectChartPoint,
+                                onSelectSessionFilter = viewModel::setSessionFilter,
+                                onSelectSnapshotRange = viewModel::setSnapshotRange,
+                                onToggleSnapshotNotes = viewModel::toggleSnapshotIncludeNotes,
+                                onSnapshotCopied = viewModel::notifyCopied,
+                                onOpenWeightSheet = { viewModel.openSheet(ActiveSheet.WeightEditor()) },
+                                onEditWeight = { viewModel.openSheet(ActiveSheet.WeightEditor(it)) },
+                                onDeleteWeight = viewModel::deleteWeight,
+                                onOpenManualWorkout = { viewModel.openSheet(ActiveSheet.ManualWorkout()) },
+                                onEditWorkout = { viewModel.openSheet(ActiveSheet.ManualWorkout(it)) },
+                                onDeleteWorkout = viewModel::deleteWorkout,
+                                onImportGpx = { launchImport("gpx") },
+                                onImportTcx = { launchImport("tcx") },
+                                onImportJson = { launchImport("json") },
+                                onExportCsvWeights = {
+                                    launchSaveFile("ritmafit_berat_${metrics.todayKey}.csv", viewModel.buildWeightsCsv(), "text/csv")
+                                },
+                                onExportCsvWorkouts = {
+                                    launchSaveFile("ritmafit_sesi_${metrics.todayKey}.csv", viewModel.buildWorkoutsCsv(), "text/csv")
+                                },
+                                onExportCsvSummary = {
+                                    launchSaveFile("ritmafit_ringkasan_${metrics.todayKey}.csv", viewModel.buildSummaryCsv(), "text/csv")
+                                },
+                                onExportLatestGpx = {
+                                    val run = viewModel.findLatestGpsRun()
+                                    if (run == null) viewModel.notifyMessage("Belum ada sesi lari GPS untuk diekspor.")
+                                    else shareViaFileProvider("ritmafit_${run.dateKey}.gpx", GpxTcxCodec.generateGpx(run), "application/gpx+xml")
+                                },
+                                onExportJsonBackup = {
+                                    lifecycleScope.launch {
+                                        val json = viewModel.buildBackupJsonString()
+                                        launchSaveFile("ritmafit_backup_${metrics.todayKey}.json", json, "application/json")
+                                    }
+                                },
+                                onShareWorkoutGpx = { w ->
+                                    shareViaFileProvider("ritmafit_${w.dateKey}_${w.id}.gpx", GpxTcxCodec.generateGpx(w), "application/gpx+xml")
+                                },
+                                onShareWorkoutTcx = { w ->
+                                    shareViaFileProvider("ritmafit_${w.dateKey}_${w.id}.tcx", GpxTcxCodec.generateTcx(w), "application/vnd.garmin.tcx+xml")
+                                },
+                                contentPadding = innerPadding
+                            )
+                        }
+                    }
+
+                    // Bottom Sheet native
+                    val sheet = ui.activeSheet
+                    if (sheet != null) {
+                        RitmaFitBottomSheetHost(
+                            sheet = sheet,
+                            metrics = metrics,
+                            allProfiles = snapshot.profiles,
+                            settings = snapshot.settings,
+                            onDismiss = { viewModel.openSheet(null) },
+                            onSaveWeight = viewModel::saveWeight,
+                            onStartExercise = viewModel::startSingleExercise,
+                            onSaveManualWorkout = viewModel::saveManualWorkout,
+                            onSwitchProfile = viewModel::switchProfile,
+                            onEditProfile = { viewModel.openSheet(ActiveSheet.ProfileManager(editing = it)) },
+                            onNewProfile = { viewModel.openSheet(ActiveSheet.ProfileManager(creatingNew = true)) },
+                            onDeleteProfile = viewModel::deleteProfile,
+                            onSaveProfile = viewModel::saveProfile,
+                            onSetWeightUnit = viewModel::setWeightUnit,
+                            onSetDistanceUnit = viewModel::setDistanceUnit,
+                            onUpdateSettings = viewModel::updateSettings,
+                            onSaveWeeklyGoals = viewModel::saveWeeklyGoals,
+                            onResetTdee = viewModel::resetBaselineTdee,
+                            onClearDemo = viewModel::clearDemoData,
+                            onConfirmImportActivity = viewModel::confirmImportActivity,
+                            onConfirmRestoreJson = viewModel::confirmRestoreJson
                         )
                     }
-                    return try {
-                        filePickerLauncher.launch(intent)
-                        true
-                    } catch (_: Exception) {
-                        filePathCallback = null
-                        false
+
+                    // Full-screen Guided Session Player
+                    val player = ui.player
+                    if (player != null) {
+                        GuidedPlayerOverlay(
+                            player = player,
+                            soundEnabled = snapshot.settings.soundEnabled,
+                            onTogglePause = viewModel::togglePlayerPause,
+                            onPrev = { viewModel.advanceSegment(-1) },
+                            onNext = { viewModel.advanceSegment(1) },
+                            onToggleSound = { viewModel.updateSettings { it.copy(soundEnabled = !it.soundEnabled) } },
+                            onFinish = { viewModel.finishPlayer(discard = false) },
+                            onClose = viewModel::closePlayerWithGuard
+                        )
                     }
                 }
             }
         }
-
-        // Hormati system bar insets agar header & bottom nav tidak tertutup
-        ViewCompat.setOnApplyWindowInsetsListener(webView) { v, insets ->
-            val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(sysBars.left, sysBars.top, sysBars.right, sysBars.bottom)
-            insets
-        }
-
-        setContentView(webView)
-
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (webView.canGoBack()) webView.goBack() else finish()
-            }
-        })
-
-        webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
     }
+}
 
-    /**
-     * Jembatan JS -> Android Share Sheet untuk ekspor GPX, TCX, CSV, dan JSON.
-     */
-    inner class RitmaFitNativeBridge {
-        @JavascriptInterface
-        fun shareText(filename: String, content: String, mimeType: String) {
-            runOnUiThread {
-                try {
-                    val safeName = filename.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                    val exportDir = File(cacheDir, "exports").apply { mkdirs() }
-                    val outFile = File(exportDir, safeName)
-                    outFile.writeText(content, Charsets.UTF_8)
-
-                    val uri = FileProvider.getUriForFile(
-                        this@MainActivity,
-                        "${packageName}.fileprovider",
-                        outFile
-                    )
-                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = mimeType.ifBlank { "text/plain" }
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        putExtra(Intent.EXTRA_TITLE, safeName)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    startActivity(Intent.createChooser(sendIntent, "Bagikan / Simpan $safeName"))
-                } catch (_: Exception) {
-                    // Abaikan tanpa crash; PWA tetap memiliki fallback pesan error
+@Composable
+private fun RitmaTopBar(
+    profileName: String,
+    onOpenProfiles: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(RfColors.BgRoot)
+            .statusBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(RfColors.CardElevated)
+                    .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(13.dp))
+            ) {
+                Text("RF", color = RfColors.OrangeBright, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text("RitmaFit", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(RfColors.Good))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Offline • Room Lokal", fontSize = 11.sp, color = RfColors.TextMuted, maxLines = 1)
                 }
             }
         }
-
-        @JavascriptInterface
-        fun isAndroidWebView(): Boolean = true
+        Spacer(Modifier.width(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 40.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(RfColors.CardDark)
+                    .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(999.dp))
+                    .clickable(onClick = onOpenProfiles)
+                    .padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp)
+            ) {
+                AvatarCircle(UnitFormatter.initialsOf(profileName), 28.dp)
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    profileName,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = RfColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.width(82.dp)
+                )
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(RfColors.CardDark)
+                    .border(1.dp, RfColors.BorderSubtle, CircleShape)
+                    .clickable(onClick = onOpenSettings)
+            ) {
+                Icon(Icons.Rounded.Settings, contentDescription = "Pengaturan", tint = RfColors.TextSecondary, modifier = Modifier.size(20.dp))
+            }
+        }
     }
+}
 
-    override fun onDestroy() {
-        webView.destroy()
-        super.onDestroy()
+@Composable
+private fun RitmaBottomBar(
+    activeTab: AppTab,
+    onSelectTab: (AppTab) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(RfColors.BgRoot)
+            .border(1.dp, RfColors.BorderSubtle)
+            .navigationBarsPadding()
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        AppTab.entries.forEach { tab ->
+            val selected = tab == activeTab
+            val icon = when (tab) {
+                AppTab.TODAY -> Icons.Rounded.Home
+                AppTab.TRAIN -> Icons.Rounded.FitnessCenter
+                AppTab.HISTORY -> Icons.AutoMirrored.Rounded.TrendingUp
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 52.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (selected) RfColors.OrangeSoft else androidx.compose.ui.graphics.Color.Transparent)
+                    .clickable { onSelectTab(tab) }
+                    .padding(vertical = 6.dp)
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = tab.label,
+                    tint = if (selected) RfColors.OrangeBright else RfColors.TextMuted,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = tab.label,
+                    fontSize = 11.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (selected) RfColors.OrangeBright else RfColors.TextMuted,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }

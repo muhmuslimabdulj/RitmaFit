@@ -1,28 +1,25 @@
-# RitmaFit
+# RitmaFit (Native Android v2.0)
 
-Aplikasi kebugaran **offline-first, multi-user lokal, tanpa API key, tanpa login/OAuth, dan tanpa ketergantungan AI cloud** dengan estetika dark mode obsidian bento beraksen oranye–ungu.
+Aplikasi kebugaran **full native Android (Kotlin + Jetpack Compose + Material 3 + Room)** yang **offline-first, multi-user lokal, tanpa API key, tanpa login/OAuth, dan tanpa ketergantungan AI cloud**, dengan estetika dark mode obsidian bento beraksen oranye–ungu.
 
 ## Struktur Proyek
-- `web/` — Aplikasi **PWA mobile-first** (HTML, CSS Vanilla, ES Modules, Service Worker cache-first, 20 ilustrasi SVG animasi gerakan, diagram SVG Peta Beban Otot depan/belakang, Web Audio API cues).
-  - `src/core/` — Mesin algoritma murni & teruji (`units.js`, `metEngine.js`, `weightTrend.js`, `tdeeAdaptive.js`, `acwr.js`, `muscleLoad.js`, `gpxParser.js`, `promptSnapshot.js`, `storage.js`).
-  - `src/data/` — Katalog 20 gerakan inti + 5 preset rutinitas + jadwal mingguan (`exercises.js`) & dataset demo multi-profil (`demoData.js`).
-  - `src/audio/` — Sintesis audio cue offline berbasis Web Audio API (`cueAudio.js`).
-  - `src/ui/` — Visual SVG gerakan (`exerciseSvgs.js`), peta beban otot (`bodyMap.js`), grafik SVG murni (`charts.js`).
-- `android/` — Kerangka proyek **Android Kotlin WebView** (`WebViewAssetLoader`, tanpa izin `INTERNET`, file picker GPX/TCX/JSON, Share Sheet `@JavascriptInterface`, tema gelap penuh `#0B0C10`, referensi entitas SQLite/Room).
-- `tests/` — Unit test algoritma lokal (`node --test`).
-- `scripts/` — Pembangun bundle mandiri (`build-bundle.mjs`), sinkronisasi aset Android (`sync-android.mjs`), dan generator ikon PNG (`generate_icons.py`).
-- `docs/` — [`PANDUAN.md`](docs/PANDUAN.md) & [`SCHEMA_ROOM_SQLITE.md`](docs/SCHEMA_ROOM_SQLITE.md).
-- `.github/workflows/build-apk.yml` — Workflow CI/CD build Debug APK otomatis.
+- `android/` — Proyek **full native Android** (Gradle Wrapper 8.8, AGP 8.6.1, Kotlin 2.0.21, Compose BOM 2024.12.01, Material 3, Room 2.6.1 + KSP, Coroutines, `kotlinx.serialization`, **tanpa izin `INTERNET`**).
+  - `app/src/main/java/id/ritmafit/app/model/` — Model domain `@Serializable` (`Models.kt`).
+  - `app/src/main/java/id/ritmafit/app/engine/` — Mesin algoritma murni JVM-testable:
+    - `UnitFormatter.kt`, `MetEngine.kt`, `WeightTrendEngine.kt`, `TdeeAdaptiveEngine.kt`, `LoadAndPlateauEngine.kt`, `GpxTcxCodec.kt`, `SnapshotExporter.kt`.
+  - `app/src/main/java/id/ritmafit/app/data/` — Room Database (`RitmaFitDatabase.kt`, `Entities.kt`, `RitmaFitDao.kt`, `RitmaFitRepository.kt`), katalog 20 gerakan + 5 preset (`ExerciseCatalog.kt`), dan seeder demo (`DemoDataSeeder.kt`).
+  - `app/src/main/java/id/ritmafit/app/audio/` — Audio cue offline berbasis `ToneGenerator` (`ToneCuePlayer.kt`).
+  - `app/src/main/java/id/ritmafit/app/ui/` — Theme Material 3 dark bento, Canvas grafik & cincin konsentris (`Charts.kt`), peta beban otot depan/belakang (`BodyMapCanvas.kt`), ilustrasi 20 gerakan statis super ringan (`ExercisePoseVisual.kt`), 3 layar utama (`TodayScreen.kt`, `TrainScreen.kt`, `HistoryExportScreen.kt`), `GuidedPlayerOverlay.kt`, dan `Sheets.kt`.
+  - `app/src/test/java/id/ritmafit/app/` — JVM unit test (`MetEngineTest`, `WeightTrendEngineTest`, `GpxTcxCodecTest`, `SnapshotExporterTest`).
+- `.github/workflows/android.yml` — CI/CD GitHub Actions otomatis menjalankan `./gradlew testDebugUnitTest` & `./gradlew assembleDebug`, mengunggah Artifact APK, dan memperbarui GitHub Release **`latest`**.
+- `web/` — Versi PWA sebelumnya (disimpan sebagai arsip referensi; build APK Android kini 100% native Compose tanpa WebView).
 
-## Mulai Cepat
+## Perintah Build & Test
 ```bash
-npm test             # Uji seluruh mesin algoritma lokal
-npm run dev          # Jalankan PWA di http://localhost:4173
-npm run bundle       # Buat file tunggal dist/ritmafit-standalone.html
-npm run sync-android # Salin aset web/ ke android/app/src/main/assets/www/
+cd android
+./gradlew testDebugUnitTest
+./gradlew assembleDebug
 ```
 
-## Unduh APK & Bundle Terbaru
-Setiap `push` ke branch `main`, workflow [build-apk.yml](.github/workflows/build-apk.yml) otomatis menjalankan unit test, membangun APK Android (`RitmaFit-debug.apk`) serta bundle HTML (`ritmafit-standalone.html`), mengunggahnya sebagai **Actions Artifacts**, dan memperbarui halaman **Releases → `latest`** agar bisa langsung diunduh dari repositori.
-
-Lihat panduan lengkap menjalankan & meng-compile APK di [`docs/PANDUAN.md`](docs/PANDUAN.md).
+Hasil APK: `android/app/build/outputs/apk/debug/app-debug.apk`.
+Setiap `push` ke branch `main`, APK terbaru otomatis dipublikasikan di **Releases → `latest`**.

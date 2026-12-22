@@ -1,3 +1,5 @@
--keepclassmembers class id.ritmafit.app.MainActivity$RitmaFitNativeBridge {
-    @android.webkit.JavascriptInterface <methods>;
-}
+-keepattributes *Annotation*, InnerClasses
+-dontnote kotlinx.serialization.AnnotationsKt
+-keepclassmembers class kotlinx.serialization.json.** { *** Companion; }
+-keepclasseswithmembers class kotlinx.serialization.json.** { kotlinx.serialization.KSerializer serializer(...); }
+-keep class id.ritmafit.app.model.** { *; }

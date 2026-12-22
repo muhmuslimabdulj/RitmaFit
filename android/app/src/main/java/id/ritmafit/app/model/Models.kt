@@ -1,0 +1,217 @@
+package id.ritmafit.app.model
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class WeightUnit(val label: String) {
+    KG("kg"),
+    LB("lb")
+}
+
+@Serializable
+enum class DistanceUnit(val label: String) {
+    KM("km"),
+    MI("mi")
+}
+
+@Serializable
+enum class Sex(val labelId: String) {
+    MALE("Pria"),
+    FEMALE("Wanita"),
+    OTHER("Lainnya")
+}
+
+@Serializable
+enum class ExerciseCategory(val labelId: String) {
+    KARDIO("Kardio"),
+    KEKUATAN("Kekuatan & Core"),
+    MOBILITAS("Mobilitas")
+}
+
+@Serializable
+enum class MuscleGroup(val id: String, val labelId: String, val side: String) {
+    DADA("dada", "Dada", "front"),
+    BAHU("bahu", "Bahu", "both"),
+    LENGAN("lengan", "Lengan", "both"),
+    CORE("core", "Core / Perut", "front"),
+    PUNGGUNG("punggung", "Punggung", "back"),
+    GLUTE("glute", "Glute / Pinggul", "back"),
+    PAHA("paha", "Paha", "both"),
+    BETIS("betis", "Betis", "both");
+
+    companion object {
+        fun fromId(id: String): MuscleGroup? = entries.firstOrNull { it.id == id }
+    }
+}
+
+@Serializable
+data class Profile(
+    val id: String,
+    val name: String,
+    val age: Int = 28,
+    val sex: Sex = Sex.MALE,
+    val heightCm: Double = 170.0,
+    val startWeightKg: Double = 70.0,
+    val shortGoalKg: Double = 67.0,
+    val longGoalKg: Double = 64.0,
+    val baselineTdee: Int = 2150,
+    val estimatedDailyIntakeKcal: Int? = null,
+    val weeklyWeightLogsGoal: Int = 5,
+    val weeklySessionsGoal: Int = 4,
+    val weeklyDistanceGoalKm: Double = 10.0,
+    val weightUnit: WeightUnit = WeightUnit.KG,
+    val distanceUnit: DistanceUnit = DistanceUnit.KM,
+    val isDemo: Boolean = false,
+    val createdAtIso: String = ""
+)
+
+@Serializable
+data class WeightLog(
+    val id: String,
+    val profileId: String,
+    val dateKey: String, // YYYY-MM-DD (zona waktu lokal)
+    val timestampIso: String,
+    val weightKg: Double,
+    val bowelMovement: Boolean = true,
+    val urinated: Boolean = true,
+    val highSaltCarb: Boolean = false,
+    val note: String = "",
+    val isDemo: Boolean = false
+)
+
+@Serializable
+data class WorkoutSegment(
+    val exerciseId: String,
+    val name: String,
+    val met: Double,
+    val durationSec: Int
+)
+
+@Serializable
+data class TrackPoint(
+    val lat: Double,
+    val lon: Double,
+    val ele: Double? = null,
+    val timeIso: String? = null
+)
+
+@Serializable
+data class WorkoutSession(
+    val id: String,
+    val profileId: String,
+    val dateKey: String,
+    val timestampIso: String,
+    val title: String,
+    val type: String = "workout", // "workout" | "run"
+    val category: String = "kardio", // "kardio" | "kekuatan" | "mobilitas"
+    val presetId: String? = null,
+    val exerciseId: String? = null,
+    val durationSec: Int,
+    val distanceKm: Double = 0.0,
+    val elevationGainM: Int = 0,
+    val elevationLossM: Int = 0,
+    val kcal: Int,
+    val avgMet: Double,
+    val weightKgUsed: Double,
+    val rpe: Int? = null,
+    val hrOverrideKcal: Int? = null,
+    val exercises: List<WorkoutSegment> = emptyList(),
+    val trackpoints: List<TrackPoint> = emptyList(),
+    val notes: String = "",
+    val source: String = "guided", // "guided" | "manual" | "import_gpx" | "import_tcx"
+    val isDemo: Boolean = false
+)
+
+@Serializable
+data class IntakeLog(
+    val id: String,
+    val profileId: String,
+    val dateKey: String,
+    val kcal: Int,
+    val isDemo: Boolean = false
+)
+
+@Serializable
+data class DaySchedule(
+    val dayIndex: Int, // 0 = Senin .. 6 = Minggu
+    val presetId: String,
+    val note: String = ""
+)
+
+@Serializable
+data class WeeklySchedule(
+    val id: String,
+    val profileId: String,
+    val days: List<DaySchedule>
+)
+
+@Serializable
+data class AppSettings(
+    val soundEnabled: Boolean = true,
+    val adaptiveTdeeEnabled: Boolean = true,
+    val noiseDetectionEnabled: Boolean = true,
+    val autoSwitchSideSec: Int = 3
+)
+
+@Serializable
+data class BackupPayload(
+    val app: String = "RitmaFit",
+    val schemaVersion: Int = 1,
+    val exportedAtIso: String = "",
+    val activeProfileId: String = "",
+    val hasDemoData: Boolean = false,
+    val settings: AppSettings = AppSettings(),
+    val profiles: List<Profile> = emptyList(),
+    val weightLogs: List<WeightLog> = emptyList(),
+    val workouts: List<WorkoutSession> = emptyList(),
+    val intakeLogs: List<IntakeLog> = emptyList(),
+    val schedules: List<WeeklySchedule> = emptyList()
+)
+
+data class ExerciseDef(
+    val id: String,
+    val name: String,
+    val category: ExerciseCategory,
+    val met: Double,
+    val metNote: String,
+    val indoor: Boolean,
+    val rainyDay: Boolean,
+    val unilateral: Boolean,
+    val defaultWorkSec: Int,
+    val defaultRestSec: Int,
+    val primaryMuscles: List<MuscleGroup>,
+    val secondaryMuscles: List<MuscleGroup>,
+    val equipment: String,
+    val difficulty: String,
+    val steps: List<String>,
+    val cue: String
+)
+
+data class PresetStep(
+    val exerciseId: String,
+    val workSec: Int,
+    val restSec: Int,
+    val label: String? = null
+)
+
+data class RoutinePreset(
+    val id: String,
+    val name: String,
+    val shortName: String,
+    val badge: String,
+    val description: String,
+    val category: ExerciseCategory,
+    val rainyDay: Boolean,
+    val steps: List<PresetStep>
+)
+
+data class SessionTimelineStep(
+    val exerciseId: String,
+    val name: String,
+    val category: ExerciseCategory,
+    val met: Double,
+    val unilateral: Boolean,
+    val workSec: Int,
+    val restSec: Int,
+    val cue: String
+)
