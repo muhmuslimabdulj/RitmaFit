@@ -146,11 +146,29 @@ data class WeeklySchedule(
 )
 
 @Serializable
+enum class CoachGoal(val labelId: String) {
+    BALANCED("Seimbang"),
+    WEIGHT_LOSS("Turun Berat"),
+    STRENGTH("Kekuatan"),
+    RECOVERY("Santai")
+}
+
+@Serializable
+enum class ReadinessLevel(val labelId: String) {
+    READY("Bugar"),
+    TIRED("Agak Lelah"),
+    SHORT_TIME("Singkat")
+}
+
+@Serializable
 data class AppSettings(
     val soundEnabled: Boolean = true,
     val adaptiveTdeeEnabled: Boolean = true,
     val noiseDetectionEnabled: Boolean = true,
-    val autoSwitchSideSec: Int = 3
+    val autoSwitchSideSec: Int = 3,
+    val coachGoal: CoachGoal = CoachGoal.BALANCED,
+    val readinessDateKey: String = "",
+    val readinessLevel: ReadinessLevel = ReadinessLevel.READY
 )
 
 @Serializable

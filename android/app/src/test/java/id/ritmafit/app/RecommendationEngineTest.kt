@@ -1,0 +1,145 @@
+package id.ritmafit.app
+
+import id.ritmafit.app.data.ExerciseCatalog
+import id.ritmafit.app.engine.LoadAndPlateauEngine
+import id.ritmafit.app.engine.RecommendationEngine
+import id.ritmafit.app.engine.TdeeAdaptiveEngine
+import id.ritmafit.app.engine.UnitFormatter
+import id.ritmafit.app.engine.WeightTrendEngine
+import id.ritmafit.app.model.CoachGoal
+import id.ritmafit.app.model.MuscleGroup
+import id.ritmafit.app.model.Profile
+import id.ritmafit.app.model.ReadinessLevel
+import id.ritmafit.app.model.WeeklySchedule
+import id.ritmafit.app.model.WeightLog
+import id.ritmafit.app.model.WorkoutSegment
+import id.ritmafit.app.model.WorkoutSession
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RecommendationEngineTest {
+
+    private val today = "2026-12-22"
+    private val baseProfile = Profile(
+        id = "p1", name = "Uji", age = 28, heightCm = 172.0,
+        startWeightKg = 74.0, shortGoalKg = 70.0, longGoalKg = 65.0,
+        baselineTdee = 2200, weeklyWeightLogsGoal = 5, weeklySessionsGoal = 4,
+        weeklyDistanceGoalKm = 12.0
+    )
+    private val sched = WeeklySchedule("s1", "p1", ExerciseCatalog.defaultScheduleDays)
+
+    @Test
+    fun onboardingGuidesBrandNewUser() {
+        val trend = WeightTrendEngine.analyze(emptyList())
+        val tdee = TdeeAdaptiveEngine.calculate(baseProfile, emptyList(), emptyList(), emptyList())
+        val acwr = LoadAndPlateauEngine.calculateAcwr(emptyList(), today)
+        val plateau = LoadAndPlateauEngine.detectPlateau(emptyList(), 70.0, 65.0)
+        val load = LoadAndPlateauEngine.calculateMuscleLoad7d(emptyList(), ExerciseCatalog.exercises, today)
+
+        val plan = RecommendationEngine.buildDailyGuide(
+            profile = baseProfile, weightLogs = emptyList(), workouts = emptyList(),
+            trend = trend, tdee = tdee, acwr = acwr, plateau = plateau, muscleLoad = load,
+            schedule = sched, todayKey = today,
+            weekWeightDaysCount = 0, weekSessionsCount = 0, weekDistanceKm = 0.0
+        )
+
+        assertEquals(RecommendationEngine.CoachMode.ONBOARDING, plan.mode)
+        assertEquals("preset-quick-10", plan.primaryAction.presetId)
+        assertEquals(0.75, plan.primaryAction.scale, 0.01)
+        assertTrue(plan.recommendedExercises.isNotEmpty())
+        assertFalse(plan.todayChecklist[0].done)
+    }
+
+    @Test
+    fun highConsecutiveDaysAndTiredTriggerRecoveryMobility() {
+        val workouts = (0..5).map { d ->
+            val dk = UnitFormatter.addDays(today, -d.toLong())
+            WorkoutSession(
+                id = "w_$d", profileId = "p1", dateKey = dk, timestampIso = "${dk}T07:00:00Z",
+                title = "Skip", type = "workout", category = "kardio",
+                durationSec = 900, kcal = 180, avgMet = 10.0, weightKgUsed = 72.0, rpe = 8,
+                exercises = listOf(WorkoutSegment("jump-rope", "Jump Rope", 10.0, 900))
+            )
+        }
+        val streak = RecommendationEngine.countConsecutiveActiveDays(workouts, today)
+        assertEquals(6, streak)
+
+        val trend = WeightTrendEngine.analyze(emptyList())
+        val tdee = TdeeAdaptiveEngine.calculate(baseProfile, emptyList(), workouts, emptyList())
+        val acwr = LoadAndPlateauEngine.calculateAcwr(workouts, today)
+        val plateau = LoadAndPlateauEngine.detectPlateau(emptyList(), 70.0, 65.0)
+        val load = LoadAndPlateauEngine.calculateMuscleLoad7d(workouts, ExerciseCatalog.exercises, today)
+
+        val plan = RecommendationEngine.buildDailyGuide(
+            profile = baseProfile, weightLogs = emptyList(), workouts = workouts,
+            trend = trend, tdee = tdee, acwr = acwr, plateau = plateau, muscleLoad = load,
+            schedule = sched, todayKey = today,
+            weekWeightDaysCount = 0, weekSessionsCount = 6, weekDistanceKm = 0.0,
+            readiness = ReadinessLevel.READY
+        )
+        assertEquals(RecommendationEngine.CoachMode.RECOVERY_DELOAD, plan.mode)
+        assertEquals("preset-mobility-10", plan.primaryAction.presetId)
+        assertTrue(plan.gaps.any { it.severity == RecommendationEngine.GapSeverity.HIGH })
+    }
+
+    @Test
+    fun muscleImbalanceRecommendsCoreAndUpperBodyAndChecklistAutoTicks() {
+        // Berat tercatat hari ini, lari 2x (kaki tinggi, core/dada/punggung 0%)
+        val wToday = WeightLog("wt", "p1", today, "${today}T06:30:00Z", 72.0)
+        val run1 = WorkoutSession(
+            id = "r1", profileId = "p1", dateKey = UnitFormatter.addDays(today, -2),
+            timestampIso = "${today}T06:30:00Z", title = "Lari", type = "run", category = "kardio",
+            durationSec = 2400, distanceKm = 5.0, kcal = 380, avgMet = 8.5, weightKgUsed = 72.0, rpe = 7,
+            exercises = listOf(WorkoutSegment("jogging-lari", "Jogging / Lari", 8.5, 2400))
+        )
+        val run2 = run1.copy(id = "r2", dateKey = today)
+        val workouts = listOf(run1, run2)
+        val trend = WeightTrendEngine.analyze(listOf(wToday))
+        val tdee = TdeeAdaptiveEngine.calculate(baseProfile, trend.points, workouts, emptyList())
+        val acwr = LoadAndPlateauEngine.calculateAcwr(workouts, today)
+        val plateau = LoadAndPlateauEngine.detectPlateau(trend.points, 70.0, 65.0)
+        val load = LoadAndPlateauEngine.calculateMuscleLoad7d(workouts, ExerciseCatalog.exercises, today)
+
+        val plan = RecommendationEngine.buildDailyGuide(
+            profile = baseProfile, weightLogs = listOf(wToday), workouts = workouts,
+            trend = trend, tdee = tdee, acwr = acwr, plateau = plateau, muscleLoad = load,
+            schedule = sched, todayKey = today,
+            weekWeightDaysCount = 1, weekSessionsCount = 2, weekDistanceKm = 10.0,
+            coachGoal = CoachGoal.STRENGTH,
+            readiness = ReadinessLevel.READY
+        )
+        assertEquals(RecommendationEngine.CoachMode.MUSCLE_BALANCE, plan.mode)
+        assertTrue(plan.gaps.any { it.id == "gap_muscle" })
+        // Checklist step 1 & 2 auto-ticked!
+        assertTrue(plan.todayChecklist[0].done)
+        assertTrue(plan.todayChecklist[1].done)
+        assertTrue(load.regions[MuscleGroup.DADA]!!.pct < 25)
+    }
+
+    @Test
+    fun shortTimeReadinessSwitchesToQuick10Min() {
+        val w = WeightLog("wt", "p1", today, "${today}T06:30:00Z", 72.0)
+        val s = WorkoutSession(
+            id = "s1", profileId = "p1", dateKey = UnitFormatter.addDays(today, -2),
+            timestampIso = "${today}T06:30:00Z", title = "Quick", type = "workout", category = "kardio",
+            durationSec = 600, kcal = 90, avgMet = 7.0, weightKgUsed = 72.0, rpe = 5
+        )
+        val trend = WeightTrendEngine.analyze(listOf(w))
+        val tdee = TdeeAdaptiveEngine.calculate(baseProfile, trend.points, listOf(s), emptyList())
+        val acwr = LoadAndPlateauEngine.calculateAcwr(listOf(s), today)
+        val plateau = LoadAndPlateauEngine.detectPlateau(trend.points, 70.0, 65.0)
+        val load = LoadAndPlateauEngine.calculateMuscleLoad7d(listOf(s), ExerciseCatalog.exercises, today)
+
+        val plan = RecommendationEngine.buildDailyGuide(
+            profile = baseProfile, weightLogs = listOf(w), workouts = listOf(s),
+            trend = trend, tdee = tdee, acwr = acwr, plateau = plateau, muscleLoad = load,
+            schedule = sched, todayKey = today,
+            weekWeightDaysCount = 1, weekSessionsCount = 1, weekDistanceKm = 0.0,
+            readiness = ReadinessLevel.SHORT_TIME
+        )
+        assertEquals(RecommendationEngine.CoachMode.QUICK_TIME, plan.mode)
+        assertTrue(plan.primaryAction.estimatedMinutes <= 10)
+    }
+}

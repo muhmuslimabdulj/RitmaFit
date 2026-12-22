@@ -6,7 +6,7 @@ Aplikasi kebugaran **full native Android (Kotlin + Jetpack Compose + Material 3 
 - `android/` — Proyek **full native Android** (Gradle Wrapper 8.8, AGP 8.6.1, Kotlin 2.0.21, Compose BOM 2024.12.01, Material 3, Room 2.6.1 + KSP, Coroutines, `kotlinx.serialization`, **tanpa izin `INTERNET`**).
   - `app/src/main/java/id/ritmafit/app/model/` — Model domain `@Serializable` (`Models.kt`).
   - `app/src/main/java/id/ritmafit/app/engine/` — Mesin algoritma murni JVM-testable:
-    - `UnitFormatter.kt`, `MetEngine.kt`, `WeightTrendEngine.kt`, `TdeeAdaptiveEngine.kt`, `LoadAndPlateauEngine.kt`, `GpxTcxCodec.kt`, `SnapshotExporter.kt`.
+    - `UnitFormatter.kt`, `MetEngine.kt`, `WeightTrendEngine.kt`, `TdeeAdaptiveEngine.kt`, `LoadAndPlateauEngine.kt`, `RecommendationEngine.kt`, `GpxTcxCodec.kt`, `SnapshotExporter.kt`.
   - `app/src/main/java/id/ritmafit/app/data/` — Room Database (`RitmaFitDatabase.kt`, `Entities.kt`, `RitmaFitDao.kt`, `RitmaFitRepository.kt`), katalog 20 gerakan + 5 preset (`ExerciseCatalog.kt`), dan seeder demo (`DemoDataSeeder.kt`).
   - `app/src/main/java/id/ritmafit/app/audio/` — Audio cue offline berbasis `ToneGenerator` (`ToneCuePlayer.kt`).
   - `app/src/main/java/id/ritmafit/app/ui/` — Theme Material 3 dark bento, Canvas grafik & cincin konsentris (`Charts.kt`), peta beban otot depan/belakang (`BodyMapCanvas.kt`), ilustrasi 20 gerakan statis super ringan (`ExercisePoseVisual.kt`), 3 layar utama (`TodayScreen.kt`, `TrainScreen.kt`, `HistoryExportScreen.kt`), `GuidedPlayerOverlay.kt`, dan `Sheets.kt`.

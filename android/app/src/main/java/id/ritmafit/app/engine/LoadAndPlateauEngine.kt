@@ -68,6 +68,7 @@ object LoadAndPlateauEngine {
         var chronic28 = 0.0
         var s7 = 0
         var s28 = 0
+        var oldestGap = 0
 
         for (w in workouts) {
             val gap = UnitFormatter.daysBetween(w.dateKey, referenceDateKey)
@@ -75,6 +76,7 @@ object LoadAndPlateauEngine {
             val load = sessionLoad(w)
             chronic28 += load
             s28 += 1
+            if (gap > oldestGap) oldestGap = gap
             if (gap <= 6) {
                 acute7 += load
                 s7 += 1
@@ -82,12 +84,12 @@ object LoadAndPlateauEngine {
         }
 
         val chronicWeeklyAvg = chronic28 / 4.0
-        if (chronicWeeklyAvg < 20.0 || s28 < 2) {
+        if (chronicWeeklyAvg < 20.0 || s28 < 4 || oldestGap < 13) {
             return AcwrResult(
                 ratio = null,
                 status = "building",
                 label = "Membangun Baseline",
-                advice = "Catat sesi rutin selama 2–4 minggu agar rasio beban stabil.",
+                advice = "Catat sesi rutin selama 2–4 minggu agar rasio beban ACWR akurat.",
                 acuteLoad7d = acute7.roundToInt(),
                 chronicWeeklyAvg = chronicWeeklyAvg.roundToInt(),
                 sessions7d = s7,

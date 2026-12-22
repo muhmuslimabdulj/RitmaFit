@@ -54,10 +54,10 @@ jobs:
           TAG="latest"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" RitmaFit-debug.apk --clobber
-            gh release edit "$TAG" --title "RitmaFit Native v2.0 Latest Build" --notes "Build native Android (Kotlin + Jetpack Compose + Material 3 + Room) otomatis dari commit \`${GITHUB_SHA::7}\`. Unduh langsung **RitmaFit-debug.apk**."
+            gh release edit "$TAG" --title "RitmaFit Native v2.1 Latest Build" --notes "Build native Android (Kotlin + Jetpack Compose + Room + Asisten Rekomendasi Lokal) otomatis dari commit \`${GITHUB_SHA::7}\`. Unduh langsung **RitmaFit-debug.apk**."
           else
             gh release create "$TAG" RitmaFit-debug.apk \
-              --title "RitmaFit Native v2.0 Latest Build" \
-              --notes "Build native Android (Kotlin + Jetpack Compose + Material 3 + Room) otomatis dari commit \`${GITHUB_SHA::7}\`." \
+              --title "RitmaFit Native v2.1 Latest Build" \
+              --notes "Build native Android (Kotlin + Jetpack Compose + Room + Asisten Rekomendasi Lokal) otomatis dari commit \`${GITHUB_SHA::7}\`." \
               --latest
           fi

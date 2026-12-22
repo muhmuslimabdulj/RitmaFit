@@ -39,12 +39,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.ritmafit.app.data.ExerciseCatalog
 import id.ritmafit.app.engine.MetEngine
+import id.ritmafit.app.engine.RecommendationEngine
 import id.ritmafit.app.engine.UnitFormatter
+import id.ritmafit.app.model.CoachGoal
 import id.ritmafit.app.model.MuscleGroup
+import id.ritmafit.app.model.ReadinessLevel
 import id.ritmafit.app.model.RoutinePreset
 import id.ritmafit.app.model.WorkoutSegment
 import id.ritmafit.app.ui.DashboardMetrics
 import id.ritmafit.app.ui.components.BodyMapCanvas
+import id.ritmafit.app.ui.components.CoachAssistantCard
 import id.ritmafit.app.ui.components.ConcentricRingsCanvas
 import id.ritmafit.app.ui.components.SegmentedProgressBar
 import id.ritmafit.app.ui.theme.BentoCard
@@ -68,12 +72,19 @@ fun TodayScreen(
     metrics: DashboardMetrics,
     hasDemoData: Boolean,
     noiseDetectionEnabled: Boolean,
+    coachGoal: CoachGoal,
+    showCoachReasons: Boolean,
     selectedPresetId: String,
     selectedScale: Double,
     bodyFront: Boolean,
     selectedMuscle: MuscleGroup?,
     showFormulaCard: Boolean,
     onClearDemo: () -> Unit,
+    onSelectCoachGoal: (CoachGoal) -> Unit,
+    onSelectReadiness: (ReadinessLevel) -> Unit,
+    onExecuteCoachAction: (RecommendationEngine.CoachAction) -> Unit,
+    onOpenExerciseById: (String) -> Unit,
+    onToggleCoachReasons: () -> Unit,
     onOpenWeightSheet: () -> Unit,
     onOpenManualWorkout: () -> Unit,
     onSelectPreset: (String) -> Unit,
@@ -153,6 +164,21 @@ fun TodayScreen(
                     }
                 }
             }
+        }
+
+        // Asisten RitmaFit — Panduan & Rekomendasi Cerdas Lokal (Tanpa AI Cloud)
+        item(key = "coach_assistant") {
+            CoachAssistantCard(
+                plan = metrics.dailyGuide,
+                coachGoal = coachGoal,
+                readiness = metrics.effectiveReadiness,
+                showReasons = showCoachReasons,
+                onSelectReadiness = onSelectReadiness,
+                onSelectGoal = onSelectCoachGoal,
+                onExecuteAction = onExecuteCoachAction,
+                onOpenExercise = onOpenExerciseById,
+                onToggleReasons = onToggleCoachReasons
+            )
         }
 
         // Hero EMA-7 Card

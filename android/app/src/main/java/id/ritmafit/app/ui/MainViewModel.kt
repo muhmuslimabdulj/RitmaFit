@@ -12,6 +12,7 @@ import id.ritmafit.app.data.RitmaFitRepository
 import id.ritmafit.app.engine.GpxTcxCodec
 import id.ritmafit.app.engine.LoadAndPlateauEngine
 import id.ritmafit.app.engine.MetEngine
+import id.ritmafit.app.engine.RecommendationEngine
 import id.ritmafit.app.engine.SnapshotExporter
 import id.ritmafit.app.engine.SnapshotRange
 import id.ritmafit.app.engine.TdeeAdaptiveEngine
@@ -19,12 +20,14 @@ import id.ritmafit.app.engine.UnitFormatter
 import id.ritmafit.app.engine.WeightTrendEngine
 import id.ritmafit.app.model.AppSettings
 import id.ritmafit.app.model.BackupPayload
+import id.ritmafit.app.model.CoachGoal
 import id.ritmafit.app.model.DaySchedule
 import id.ritmafit.app.model.DistanceUnit
 import id.ritmafit.app.model.ExerciseDef
 import id.ritmafit.app.model.IntakeLog
 import id.ritmafit.app.model.MuscleGroup
 import id.ritmafit.app.model.Profile
+import id.ritmafit.app.model.ReadinessLevel
 import id.ritmafit.app.model.RoutinePreset
 import id.ritmafit.app.model.SessionTimelineStep
 import id.ritmafit.app.model.Sex
@@ -67,6 +70,8 @@ data class DashboardMetrics(
     val acwr: LoadAndPlateauEngine.AcwrResult,
     val plateau: LoadAndPlateauEngine.PlateauResult,
     val muscleLoad: LoadAndPlateauEngine.MuscleLoadSummary,
+    val dailyGuide: RecommendationEngine.DailyGuidePlan,
+    val effectiveReadiness: ReadinessLevel,
     val weekWeightDaysCount: Int,
     val weekSessionsCount: Int,
     val weekDurationMin: Int,
@@ -129,6 +134,7 @@ data class UiState(
     val bodyFront: Boolean = true,
     val selectedMuscle: MuscleGroup? = null,
     val showFormulaCard: Boolean = false,
+    val showCoachReasons: Boolean = false,
     val trainSubView: Int = 0, // 0=Katalog, 1=Preset, 2=Jadwal
     val trainFilter: String = "semua",
     val trainSearch: String = "",
@@ -205,6 +211,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             lbl to kcal
         }
 
+        val effectiveReadiness = if (snap.settings.readinessDateKey == today) {
+            snap.settings.readinessLevel
+        } else {
+            ReadinessLevel.READY
+        }
+
+        val dailyGuide = RecommendationEngine.buildDailyGuide(
+            profile = profile,
+            weightLogs = wLogs,
+            workouts = workouts,
+            trend = trend,
+            tdee = tdee,
+            acwr = acwr,
+            plateau = plateau,
+            muscleLoad = muscleLoad,
+            schedule = schedule,
+            todayKey = today,
+            weekWeightDaysCount = weekWeightDays,
+            weekSessionsCount = weekWorkouts.size,
+            weekDistanceKm = weekDistKm,
+            coachGoal = snap.settings.coachGoal,
+            readiness = effectiveReadiness
+        )
+
         return DashboardMetrics(
             profile = profile,
             todayKey = today,
@@ -218,6 +248,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             acwr = acwr,
             plateau = plateau,
             muscleLoad = muscleLoad,
+            dailyGuide = dailyGuide,
+            effectiveReadiness = effectiveReadiness,
             weekWeightDaysCount = weekWeightDays,
             weekSessionsCount = weekWorkouts.size,
             weekDurationMin = weekDurationMin,
@@ -238,6 +270,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun selectScale(scale: Double) = _uiState.update { it.copy(selectedScale = scale) }
     fun setBodySide(front: Boolean) = _uiState.update { it.copy(bodyFront = front) }
     fun toggleFormulaCard() = _uiState.update { it.copy(showFormulaCard = !it.showFormulaCard) }
+    fun toggleCoachReasons() = _uiState.update { it.copy(showCoachReasons = !it.showCoachReasons) }
+
+    fun setCoachGoal(goal: CoachGoal) {
+        updateSettings { it.copy(coachGoal = goal) }
+    }
+
+    fun setTodayReadiness(level: ReadinessLevel) {
+        val today = UnitFormatter.todayDateKey()
+        updateSettings { it.copy(readinessDateKey = today, readinessLevel = level) }
+    }
+
+    fun executeCoachAction(action: RecommendationEngine.CoachAction) {
+        when (action.type) {
+            RecommendationEngine.ActionType.START_PRESET -> {
+                val pId = action.presetId ?: return
+                val preset = ExerciseCatalog.findPreset(pId)
+                startPreset(preset, action.scale)
+            }
+            RecommendationEngine.ActionType.OPEN_EXERCISE -> {
+                val exId = action.exerciseId ?: return
+                val ex = ExerciseCatalog.findById(exId) ?: return
+                openSheet(ActiveSheet.ExerciseDetail(ex))
+            }
+            RecommendationEngine.ActionType.LOG_WEIGHT -> openSheet(ActiveSheet.WeightEditor())
+            RecommendationEngine.ActionType.LOG_RUN -> openSheet(ActiveSheet.ManualWorkout())
+            RecommendationEngine.ActionType.FILTER_MUSCLE -> {
+                val mg = action.muscleGroup ?: return
+                jumpToMuscleExercises(mg)
+            }
+            RecommendationEngine.ActionType.OPEN_SETTINGS -> openSheet(ActiveSheet.Settings)
+        }
+    }
+
+    fun openExerciseById(id: String) {
+        val ex = ExerciseCatalog.findById(id) ?: return
+        openSheet(ActiveSheet.ExerciseDetail(ex))
+    }
+
     fun setTrainSubView(v: Int) = _uiState.update { it.copy(trainSubView = v) }
     fun setTrainFilter(f: String) = _uiState.update { it.copy(trainFilter = f) }
     fun setTrainSearch(q: String) = _uiState.update { it.copy(trainSearch = q) }
