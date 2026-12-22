@@ -135,6 +135,8 @@ data class UiState(
     val selectedMuscle: MuscleGroup? = null,
     val showFormulaCard: Boolean = false,
     val showCoachReasons: Boolean = false,
+    val showTour: Boolean = false,
+    val tourStep: Int = 0,
     val trainSubView: Int = 0, // 0=Katalog, 1=Preset, 2=Jadwal
     val trainFilter: String = "semua",
     val trainSearch: String = "",
@@ -161,6 +163,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val toasts: SharedFlow<ToastEvent> = _toasts.asSharedFlow()
 
     private var timerJob: Job? = null
+    private var checkedAutoTour = false
 
     init {
         viewModelScope.launch {
@@ -168,7 +171,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repo.observeSnapshot().collect { snap ->
                 if (snap == null) return@collect
                 val metrics = withContext(Dispatchers.Default) { computeMetrics(snap) }
-                _uiState.update { it.copy(loading = false, snapshot = snap, metrics = metrics) }
+                val shouldAutoTour = !checkedAutoTour && !snap.settings.hasCompletedTour
+                checkedAutoTour = true
+                _uiState.update {
+                    it.copy(
+                        loading = false,
+                        snapshot = snap,
+                        metrics = metrics,
+                        showTour = if (shouldAutoTour) true else it.showTour,
+                        tourStep = if (shouldAutoTour) 0 else it.tourStep
+                    )
+                }
             }
         }
     }
@@ -271,6 +284,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setBodySide(front: Boolean) = _uiState.update { it.copy(bodyFront = front) }
     fun toggleFormulaCard() = _uiState.update { it.copy(showFormulaCard = !it.showFormulaCard) }
     fun toggleCoachReasons() = _uiState.update { it.copy(showCoachReasons = !it.showCoachReasons) }
+
+    fun startTour() {
+        openSheet(null)
+        applyTourStep(0, visible = true)
+    }
+
+    fun nextTourStep() {
+        val next = _uiState.value.tourStep + 1
+        if (next >= id.ritmafit.app.ui.components.RITMAFIT_TOUR_STEPS.size) {
+            finishTour()
+        } else {
+            applyTourStep(next, visible = true)
+        }
+    }
+
+    fun prevTourStep() {
+        val prev = (_uiState.value.tourStep - 1).coerceAtLeast(0)
+        applyTourStep(prev, visible = true)
+    }
+
+    fun finishTour() {
+        _uiState.update { it.copy(showTour = false, tourStep = 0, tab = AppTab.TODAY) }
+        updateSettings { it.copy(hasCompletedTour = true) }
+    }
+
+    private fun applyTourStep(step: Int, visible: Boolean) {
+        _uiState.update { st ->
+            when (step) {
+                0, 1, 2 -> st.copy(showTour = visible, tourStep = step, tab = AppTab.TODAY)
+                3 -> st.copy(showTour = visible, tourStep = step, tab = AppTab.TRAIN, trainSubView = 0)
+                4 -> st.copy(showTour = visible, tourStep = step, tab = AppTab.HISTORY, historySubView = 0)
+                else -> st.copy(showTour = visible, tourStep = step, tab = AppTab.HISTORY, historySubView = 3)
+            }
+        }
+    }
 
     fun setCoachGoal(goal: CoachGoal) {
         updateSettings { it.copy(coachGoal = goal) }
@@ -523,7 +571,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteProfile(id: String) {
         viewModelScope.launch {
             repo.deleteProfile(id)
-            emitToast("Profil lokal dihapus.")
+            emitToast("Profil dihapus.")
         }
     }
 

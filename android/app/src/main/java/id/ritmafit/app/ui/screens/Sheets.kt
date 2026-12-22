@@ -101,6 +101,7 @@ fun RitmaFitBottomSheetHost(
     onSaveWeeklyGoals: (Int, Int, Double, Int?) -> Unit,
     onResetTdee: () -> Unit,
     onClearDemo: () -> Unit,
+    onStartTour: () -> Unit,
     onConfirmImportActivity: (WorkoutSession) -> Unit,
     onConfirmRestoreJson: (BackupPayload, Boolean) -> Unit
 ) {
@@ -129,7 +130,7 @@ fun RitmaFitBottomSheetHost(
                     sheet, metrics, allProfiles, onSwitchProfile, onEditProfile, onNewProfile, onDeleteProfile, onSaveProfile
                 )
                 ActiveSheet.Settings -> SettingsContent(
-                    metrics, settings, onSetWeightUnit, onSetDistanceUnit, onUpdateSettings, onSaveWeeklyGoals, onResetTdee, onClearDemo
+                    metrics, settings, onSetWeightUnit, onSetDistanceUnit, onUpdateSettings, onSaveWeeklyGoals, onResetTdee, onClearDemo, onStartTour
                 )
                 is ActiveSheet.ImportActivityPreview -> ImportActivityContent(sheet, metrics, onConfirmImportActivity)
                 is ActiveSheet.ImportJsonPreview -> ImportJsonContent(sheet.payload, onConfirmRestoreJson)
@@ -291,7 +292,7 @@ private fun ExerciseDetailContent(
         MetricPill("MET ${String.format(java.util.Locale.US, "%.1f", ex.met)}", RfColors.PurpleSoft, Color(0xFFC4B5FD))
         MetricPill("~${cal10.kcal} kkal / 10 mnt", RfColors.OrangeSoft, RfColors.OrangeBright)
         MetricPill(ex.difficulty)
-        if (ex.unilateral) MetricPill("Auto-switch Kiri/Kanan", RfColors.GoodSoft, RfColors.Good)
+        if (ex.unilateral) MetricPill("Ganti Sisi Kiri/Kanan", RfColors.GoodSoft, RfColors.Good)
     }
     Spacer(Modifier.height(10.dp))
     Text("Peralatan: ${ex.equipment}", fontSize = 12.5.sp, color = RfColors.TextSecondary)
@@ -306,7 +307,7 @@ private fun ExerciseDetailContent(
     FormulaBox("Cue: ${ex.cue}\nMET: ${calSet.formula} ≈ ${calSet.kcal} kkal/set (${ex.defaultWorkSec} dtk)")
     Spacer(Modifier.height(14.dp))
     PrimaryOrangeButton(
-        text = "Mulai Guided Timer (3 Set)",
+        text = "Mulai Latihan (3 Set)",
         onClick = { onStart(ex) },
         leadingIcon = { Icon(Icons.Rounded.PlayArrow, null, tint = Color.White) }
     )
@@ -333,7 +334,7 @@ private fun ManualWorkoutContent(
     Spacer(Modifier.height(10.dp))
     RfTextField("Judul Sesi", title, { title = it })
     Spacer(Modifier.height(8.dp))
-    Text("Gerakan Dasar (MET otomatis)", fontSize = 12.sp, color = RfColors.TextSecondary)
+    Text("Gerakan Dasar", fontSize = 12.sp, color = RfColors.TextSecondary)
     Spacer(Modifier.height(4.dp))
     Box {
         SecondaryDarkButton(
@@ -358,7 +359,7 @@ private fun ManualWorkoutContent(
     Spacer(Modifier.height(8.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         RfTextField("RPE (1–10)", rpe, { rpe = it }, Modifier.weight(1f), KeyboardType.Number)
-        RfTextField("Override HR kkal", hrOverride, { hrOverride = it }, Modifier.weight(1f), KeyboardType.Number, "Otomatis MET")
+        RfTextField("Override HR kkal", hrOverride, { hrOverride = it }, Modifier.weight(1f), KeyboardType.Number, "Otomatis")
     }
     Spacer(Modifier.height(8.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -404,7 +405,7 @@ private fun ProfileManagerContent(
         var tdee by remember(base?.id) { mutableStateOf((base?.baselineTdee ?: 2150).toString()) }
         var intake by remember(base?.id) { mutableStateOf(base?.estimatedDailyIntakeKcal?.toString().orEmpty()) }
 
-        Text(if (base == null) "Tambah Profil Lokal Baru" else "Edit Profil", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text(if (base == null) "Tambah Profil Baru" else "Edit Profil", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(10.dp))
         RfTextField("Nama Profil", name, { name = it }, placeholder = "mis. Budi / Ibu")
         Spacer(Modifier.height(8.dp))
@@ -451,9 +452,9 @@ private fun ProfileManagerContent(
         return
     }
 
-    Text("Profil Multi-User Lokal", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+    Text("Profil Pengguna", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
     Spacer(Modifier.height(4.dp))
-    Text("Tanpa akun atau password — tiap profil menyimpan data sendiri di Room Database perangkat.", fontSize = 12.sp, color = RfColors.TextSecondary)
+    Text("Setiap profil menyimpan catatan berat, latihan, dan target secara terpisah di perangkat ini.", fontSize = 12.sp, color = RfColors.TextSecondary)
     Spacer(Modifier.height(12.dp))
     allProfiles.forEach { p ->
         val isAct = p.id == metrics.profile.id
@@ -489,7 +490,7 @@ private fun ProfileManagerContent(
         }
     }
     Spacer(Modifier.height(12.dp))
-    PrimaryOrangeButton("+ Tambah Profil Lokal Baru", onClick = onNew)
+    PrimaryOrangeButton("+ Tambah Profil Baru", onClick = onNew)
 }
 
 @Composable
@@ -501,7 +502,8 @@ private fun SettingsContent(
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onSaveGoals: (Int, Int, Double, Int?) -> Unit,
     onResetTdee: () -> Unit,
-    onClearDemo: () -> Unit
+    onClearDemo: () -> Unit,
+    onStartTour: () -> Unit
 ) {
     val p = metrics.profile
     val bmr = TdeeAdaptiveEngine.calculateBmrMifflin(metrics.latestWeight.weightKg, p.heightCm, p.age, p.sex)
@@ -510,7 +512,7 @@ private fun SettingsContent(
     var dGoal by remember(p.id) { mutableStateOf(String.format(java.util.Locale.US, "%.1f", UnitFormatter.fromKm(p.weeklyDistanceGoalKm, p.distanceUnit))) }
     var intake by remember(p.id) { mutableStateOf(p.estimatedDailyIntakeKcal?.toString().orEmpty()) }
 
-    Text("Pengaturan & Transparansi", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+    Text("Pengaturan", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
     Spacer(Modifier.height(10.dp))
     EyebrowText("Satuan Tampilan")
     Spacer(Modifier.height(6.dp))
@@ -527,8 +529,8 @@ private fun SettingsContent(
         }
     }
     Spacer(Modifier.height(8.dp))
-    EyebrowText("Kontrol Algoritma & Audio")
-    SwitchRow("Suara Cue Timer (ToneGenerator)", settings.soundEnabled) { v -> onUpdateSettings { it.copy(soundEnabled = v) } }
+    EyebrowText("Timer & Perhitungan")
+    SwitchRow("Suara Timer", settings.soundEnabled) { v -> onUpdateSettings { it.copy(soundEnabled = v) } }
     SwitchRow("TDEE Adaptif Otomatis", settings.adaptiveTdeeEnabled) { v -> onUpdateSettings { it.copy(adaptiveTdeeEnabled = v) } }
     SwitchRow("Deteksi Fluktuasi / Retensi Air", settings.noiseDetectionEnabled) { v -> onUpdateSettings { it.copy(noiseDetectionEnabled = v) } }
 
@@ -552,14 +554,17 @@ private fun SettingsContent(
         )
     }, modifier = Modifier.fillMaxWidth())
 
+    Spacer(Modifier.height(10.dp))
+    SecondaryDarkButton("Mulai Panduan Aplikasi", onClick = onStartTour, modifier = Modifier.fillMaxWidth())
+
     Spacer(Modifier.height(12.dp))
     FormulaBox(
-        "Kejujuran Algoritmik (100% Native Offline)\n" +
+        "Detail Perhitungan\n" +
             "• Kalori: ${MetEngine.FORMULA_LABEL}\n" +
             "• BMR Mifflin-St Jeor: $bmr kkal/hr\n" +
             "• Baseline TDEE: ${p.baselineTdee} kkal/hr\n" +
             "• EMA-7 α=0.25 | EMA-14 α≈0.133\n" +
-            "• Penyimpanan: Room SQLite WAL (Lokal)"
+            "• Penyimpanan: Tersimpan di perangkat ini"
     )
     Spacer(Modifier.height(12.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {

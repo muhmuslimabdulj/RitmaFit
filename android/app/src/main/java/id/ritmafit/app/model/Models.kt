@@ -168,7 +168,8 @@ data class AppSettings(
     val autoSwitchSideSec: Int = 3,
     val coachGoal: CoachGoal = CoachGoal.BALANCED,
     val readinessDateKey: String = "",
-    val readinessLevel: ReadinessLevel = ReadinessLevel.READY
+    val readinessLevel: ReadinessLevel = ReadinessLevel.READY,
+    val hasCompletedTour: Boolean = false
 )
 
 @Serializable

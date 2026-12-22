@@ -290,15 +290,10 @@ fun HistoryExportScreen(
                 // Copy-to-Chat Snapshot Card
                 item(key = "copy_prompt") {
                     BentoCard(variant = "warm") {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                            Column(Modifier.weight(1f)) {
-                                EyebrowText("Copy-to-Chat (100% Lokal)")
-                                Text("Salin Ringkasan Prompt", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
-                            }
-                            MetricPill("Deterministik", RfColors.PurpleSoft, Color(0xFFC4B5FD))
-                        }
+                        EyebrowText("Ringkasan Cepat")
+                        Text("Salin Ringkasan Prompt", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
                         Spacer(Modifier.height(4.dp))
-                        Text("Snapshot terstruktur siap tempel manual ke chat AI tanpa koneksi API otomatis.", fontSize = 12.sp, color = RfColors.TextSecondary)
+                        Text("Teks ringkas siap tempel ke chat lain untuk evaluasi progres.", fontSize = 12.sp, color = RfColors.TextSecondary)
                         Spacer(Modifier.height(10.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             SnapshotRange.entries.forEach { rk ->
@@ -353,10 +348,10 @@ fun HistoryExportScreen(
                 // Import GPX / TCX
                 item(key = "import_gps") {
                     BentoCard(variant = "indigo") {
-                        EyebrowText("Aktivitas Lari & GPS (SAF)")
+                        EyebrowText("Aktivitas Lari")
                         Text("Impor GPX & TCX", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
                         Spacer(Modifier.height(4.dp))
-                        Text("Diproses 100% lokal: jarak Haversine, pace, elevasi & kalori MET memakai berat terbaru (${UnitFormatter.formatWeight(metrics.latestWeight.weightKg, wUnit)}).", fontSize = 12.sp, color = RfColors.TextSecondary)
+                        Text("Otomatis menghitung jarak, pace, elevasi, dan estimasi kalori berdasarkan berat terbaru (${UnitFormatter.formatWeight(metrics.latestWeight.weightKg, wUnit)}).", fontSize = 12.sp, color = RfColors.TextSecondary)
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                             IoTile("Impor GPX", "File .gpx rute lari", onImportGpx, Modifier.weight(1f))
@@ -368,8 +363,8 @@ fun HistoryExportScreen(
                 // Export CSV & GPX
                 item(key = "export_open") {
                     BentoCard {
-                        EyebrowText("Standar Terbuka")
-                        Text("Ekspor CSV & GPX", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
+                        EyebrowText("Ekspor File")
+                        Text("CSV & GPX", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                             IoTile("CSV Log Berat", "Raw, EMA-7/14, flag", onExportCsvWeights, Modifier.weight(1f))
@@ -386,10 +381,10 @@ fun HistoryExportScreen(
                 // Backup & Restore JSON
                 item(key = "backup_json") {
                     BentoCard(variant = "warm") {
-                        EyebrowText("Backup Penuh Multi-Profil (Room)")
-                        Text("Cadangan & Pulihkan JSON", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
+                        EyebrowText("Cadangan Data")
+                        Text("Simpan & Pulihkan JSON", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
                         Spacer(Modifier.height(4.dp))
-                        Text("Simpan semua profil, log berat, sesi latihan, asupan, dan jadwal ke satu file JSON portabel.", fontSize = 12.sp, color = RfColors.TextSecondary)
+                        Text("Simpan semua profil, log berat, sesi latihan, asupan, dan jadwal ke satu file cadangan.", fontSize = 12.sp, color = RfColors.TextSecondary)
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                             IoTile("Backup JSON", "Simpan / ShareSheet", onExportJsonBackup, Modifier.weight(1f))

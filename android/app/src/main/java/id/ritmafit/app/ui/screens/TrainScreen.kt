@@ -149,8 +149,8 @@ fun TrainScreen(
             2 -> {
                 item(key = "schedule_card") {
                     BentoCard {
-                        EyebrowText("Rutinitas Berulang Lokal")
-                        Text("Jadwal Senin–Minggu", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
+                        EyebrowText("Jadwal Rutin")
+                        Text("Senin–Minggu", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
                         Spacer(Modifier.height(10.dp))
                         metrics.schedule.days.forEachIndexed { idx, d ->
                             val isToday = idx == todayIdx

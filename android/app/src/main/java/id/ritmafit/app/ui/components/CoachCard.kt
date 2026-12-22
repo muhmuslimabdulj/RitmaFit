@@ -6,10 +6,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -31,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.ritmafit.app.engine.RecommendationEngine
@@ -46,9 +45,8 @@ import id.ritmafit.app.ui.theme.RfColors
 import id.ritmafit.app.ui.theme.tabularStyle
 
 /**
- * Kartu "Asisten RitmaFit" — Pemandu & Analisis Kekurangan 100% Lokal (Deterministik, Tanpa AI Cloud).
+ * Kartu Rekomendasi Hari Ini — bersih, langsung ke inti, tanpa jargon teknis.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CoachAssistantCard(
     plan: RecommendationEngine.DailyGuidePlan,
@@ -62,7 +60,7 @@ fun CoachAssistantCard(
     onToggleReasons: () -> Unit
 ) {
     val (modeBg, modeFg) = when (plan.mode) {
-        RecommendationEngine.CoachMode.RECOVERY_DELOAD -> RfColors.WarnSoft to RfColors.Warn
+        RecommendationEngine.CoachMode.RECOVERY_DELOAD,
         RecommendationEngine.CoachMode.CAUTION_LIGHT -> RfColors.WarnSoft to RfColors.Warn
         RecommendationEngine.CoachMode.PLATEAU_BOOST -> RfColors.OrangeSoft to RfColors.OrangeBright
         RecommendationEngine.CoachMode.ON_TRACK -> RfColors.GoodSoft to RfColors.Good
@@ -70,35 +68,24 @@ fun CoachAssistantCard(
     }
 
     BentoCard(variant = "warm", padding = 16.dp) {
-        // Header: badge mode + readiness score + alasan toggle
+        // Header bersih tanpa ikon sparkle / jargon
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .background(RfColors.OrangeSoft)
-                ) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = RfColors.OrangeBright, modifier = Modifier.size(16.dp))
-                }
-                Spacer(Modifier.width(8.dp))
-                Column {
-                    EyebrowText("Asisten Lokal • Tanpa AI Cloud")
-                    Text(
-                        text = buildString {
-                            append(plan.mode.badgeId)
-                            if (plan.consecutiveActiveDays > 0) append(" • ${plan.consecutiveActiveDays} hr streak")
-                        },
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = modeFg
-                    )
-                }
+            Column(modifier = Modifier.weight(1f)) {
+                EyebrowText("Rekomendasi Hari Ini")
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = buildString {
+                        append(plan.mode.badgeId)
+                        if (plan.consecutiveActiveDays > 0) append(" • ${plan.consecutiveActiveDays} hr beruntun")
+                    },
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = modeFg
+                )
             }
             MetricPill(
                 text = "Siap ${plan.readinessScore}/100",
@@ -118,13 +105,12 @@ fun CoachAssistantCard(
         Spacer(Modifier.height(4.dp))
         Text(
             text = plan.summary,
-            fontSize = 12.8.sp,
+            fontSize = 13.sp,
             color = RfColors.TextSecondary,
-            lineHeight = 18.sp
+            lineHeight = 18.5.sp
         )
 
-        Spacer(Modifier.height(10.dp))
-        // Mood / Readiness selector (instant adapt)
+        Spacer(Modifier.height(12.dp))
         EyebrowText("Kondisi Hari Ini")
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -139,31 +125,31 @@ fun CoachAssistantCard(
             }
         }
 
-        Spacer(Modifier.height(8.dp))
-        // Goal focus selector
-        EyebrowText("Fokus Asisten")
+        Spacer(Modifier.height(10.dp))
+        EyebrowText("Target Latihan")
         Spacer(Modifier.height(6.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // 4 pilihan rata dalam 1 baris agar rapi tanpa chip yatim
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             CoachGoal.entries.forEach { g ->
-                RfChip(
+                CompactPill(
                     label = g.labelId,
                     selected = coachGoal == g,
-                    onClick = { onSelectGoal(g) }
+                    onClick = { onSelectGoal(g) },
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
 
-        // Primary 1-tap CTA with estimated minutes & calories
         Spacer(Modifier.height(12.dp))
         if (plan.primaryAction.estimatedMinutes > 0 || plan.primaryAction.estimatedKcal > 0) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
-                    "Estimasi durasi: ±${plan.primaryAction.estimatedMinutes} mnt",
+                    "±${plan.primaryAction.estimatedMinutes} menit",
                     fontSize = 11.5.sp,
                     color = RfColors.TextSecondary
                 )
                 Text(
-                    "±${plan.primaryAction.estimatedKcal} kkal (MET)",
+                    "±${plan.primaryAction.estimatedKcal} kkal",
                     style = tabularStyle(12f, FontWeight.SemiBold, RfColors.OrangeBright)
                 )
             }
@@ -175,9 +161,9 @@ fun CoachAssistantCard(
             leadingIcon = { Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
         )
 
-        // Checklist 3 Langkah Hari Ini (auto-tick dari Room)
+        // Checklist 3 langkah harian
         Spacer(Modifier.height(14.dp))
-        EyebrowText("Panduan 3 Langkah Hari Ini")
+        EyebrowText("Langkah Hari Ini")
         Spacer(Modifier.height(6.dp))
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             plan.todayChecklist.forEach { step ->
@@ -221,10 +207,10 @@ fun CoachAssistantCard(
             }
         }
 
-        // Analisis Kekurangan Terdeteksi (Gaps)
+        // Yang Perlu Diperhatikan (Gaps)
         if (plan.gaps.isNotEmpty()) {
             Spacer(Modifier.height(14.dp))
-            EyebrowText("Analisis Kekurangan & Perhatian")
+            EyebrowText("Perlu Diperhatikan")
             Spacer(Modifier.height(6.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 plan.gaps.forEach { gap ->
@@ -272,10 +258,10 @@ fun CoachAssistantCard(
             }
         }
 
-        // Gerakan Pilihan Asisten (1-tap buka detail / mulai timer)
+        // Gerakan Pilihan
         if (plan.recommendedExercises.isNotEmpty()) {
             Spacer(Modifier.height(14.dp))
-            EyebrowText("Gerakan Disarankan Hari Ini")
+            EyebrowText("Gerakan Disarankan")
             Spacer(Modifier.height(6.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 plan.recommendedExercises.forEach { ex ->
@@ -293,26 +279,20 @@ fun CoachAssistantCard(
                             Text(ex.name, fontSize = 12.8.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
                             Text(ex.reason, fontSize = 11.2.sp, color = RfColors.TextMuted)
                         }
-                        MetricPill("MET ${String.format(java.util.Locale.US, "%.1f", ex.met)} • ~${ex.estimatedKcal10Min} kkal", RfColors.PurpleSoft, Color(0xFFC4B5FD))
+                        MetricPill("±${ex.estimatedKcal10Min} kkal/10m", RfColors.PurpleSoft, Color(0xFFC4B5FD))
                     }
                 }
             }
         }
 
-        // Transparansi aturan + saran 7 hari ke depan
-        Spacer(Modifier.height(10.dp))
+        // Alasan transparan ringkas
+        Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.End
         ) {
             Text(
-                "Estimasi aturan lokal (bukan saran medis)",
-                fontSize = 10.5.sp,
-                color = RfColors.TextMuted
-            )
-            Text(
-                if (showReasons) "Tutup Alasan" else "Kenapa ini?",
+                if (showReasons) "Tutup alasan" else "Kenapa dipilih ini?",
                 color = Color(0xFFC4B5FD),
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -327,9 +307,37 @@ fun CoachAssistantCard(
             FormulaBox(
                 buildString {
                     plan.reasons.forEach { append("• $it\n") }
-                    append("7 hr ke depan: ${plan.next7DaysTip}")
+                    append("Saran 7 hari: ${plan.next7DaysTip}")
                 }
             )
         }
+    }
+}
+
+@Composable
+private fun CompactPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .defaultMinSize(minHeight = 36.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (selected) RfColors.OrangeSoft else Color(0x0DFFFFFF))
+            .border(1.dp, if (selected) Color(0x88FF6A1A) else Color(0x16FFFFFF), RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 7.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.2.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) RfColors.OrangeBright else RfColors.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

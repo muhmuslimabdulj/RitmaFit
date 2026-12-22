@@ -147,9 +147,10 @@ fun TodayScreen(
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Text(
-                        "Data contoh aktif agar grafik & peta otot terlihat.",
+                        "Data contoh aktif",
                         color = RfColors.VioletText,
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.width(8.dp))
@@ -158,9 +159,9 @@ fun TodayScreen(
                             .clip(RoundedCornerShape(999.dp))
                             .background(Color(0x18FFFFFF))
                             .clickable(onClick = onClearDemo)
-                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Text("Hapus Demo", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Hapus Data", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -381,7 +382,7 @@ fun TodayScreen(
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("${preset.steps.size} segmen • ±${UnitFormatter.formatDuration(estDurSec)}", fontSize = 12.sp, color = RfColors.TextSecondary)
-                    Text("±$estKcal kkal (MET)", style = tabularStyle(12.5f, FontWeight.SemiBold, RfColors.OrangeBright))
+                    Text("±$estKcal kkal", style = tabularStyle(12.5f, FontWeight.SemiBold, RfColors.OrangeBright))
                 }
                 Spacer(Modifier.height(12.dp))
                 PrimaryOrangeButton(
@@ -498,7 +499,7 @@ fun TodayScreen(
             BentoCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column {
-                        EyebrowText("Analisis Lokal Transparan")
+                        EyebrowText("Beban & Kalori")
                         Text("Beban & TDEE Adaptif", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
                     }
                     RfChip(

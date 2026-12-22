@@ -440,7 +440,7 @@ object RecommendationEngine {
                 if (acwr.ratio != null) reasons.add("ACWR saat ini ${String.format(java.util.Locale.US, "%.2f", acwr.ratio)} (${acwr.label}).")
                 if (consecutiveDays >= 5) reasons.add("Kamu sudah aktif $consecutiveDays hari beruntun tanpa hari ringan.")
                 if (readiness == ReadinessLevel.TIRED) reasons.add("Kondisi harian diset ke \"Agak Lelah\".")
-                if (coachGoal == CoachGoal.RECOVERY) reasons.add("Fokus asisten diset ke \"Santai\".")
+                if (coachGoal == CoachGoal.RECOVERY) reasons.add("Target latihan diset ke \"Santai\".")
                 next7DaysTip = "Selipkan 1–2 hari pemulihan/mobilitas setiap minggu supaya performa minggu depan naik dan bebas cedera."
             }
 
@@ -529,7 +529,7 @@ object RecommendationEngine {
                     headline = "Fokus bakar kalori: Jump Rope"
                     summary = "Kaki masih segar dan ACWR aman. Interval skipping adalah opsi kardio MET tertinggi untuk bantu defisit energi."
                     primaryAction = presetAction("Mulai Jump Rope", "preset-jump-rope", 1.0, activeWeightKg)
-                    reasons.add("Fokus asisten: \"Turun Berat\" dengan kaki segar (${legsPct}% beban).")
+                    reasons.add("Target latihan: \"Turun Berat\" dengan kaki segar (${legsPct}% beban).")
                     reasons.add("Skipping MET 10.0 efisien membakar kalori dalam waktu singkat.")
                 } else {
                     val recKm = missingDistKm.coerceIn(1.5, 4.0)
