@@ -383,7 +383,7 @@ fun TodayScreen(
                 Text(preset.description, fontSize = 12.5.sp, color = RfColors.TextSecondary, lineHeight = 17.5.sp)
                 Spacer(Modifier.height(10.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    ExerciseCatalog.presets.take(4).forEach { p ->
+                    ExerciseCatalog.presets.forEach { p ->
                         RfChip(label = p.shortName, selected = p.id == preset.id, onClick = { onSelectPreset(p.id) })
                     }
                 }

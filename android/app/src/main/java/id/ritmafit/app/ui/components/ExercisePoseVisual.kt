@@ -185,6 +185,85 @@ fun ExercisePoseVisual(
                     drawPath(back, purple, style = Stroke(3.6f * sx, cap = StrokeCap.Round))
                     seg(78f, 68f, 80f, 100f); seg(38f, 66f, 38f, 100f, orange); seg(38f, 98f, 22f, 98f, dim)
                 }
+                "dumbbell-bicep-curl" -> {
+                    fun db(x: Float, y: Float) {
+                        seg(x - 5f, y, x + 5f, y, purple, 2.2f * sx)
+                        drawCircle(orange, 2.8f * sx, p(x - 5f, y))
+                        drawCircle(orange, 2.8f * sx, p(x + 5f, y))
+                    }
+                    head(60f, 26f); seg(60f, 34f, 60f, 66f)
+                    seg(60f, 43f, 46f, 56f, orange); seg(46f, 56f, 48f, 41f, orange); db(48f, 39f)
+                    seg(60f, 43f, 74f, 56f, orange); seg(74f, 56f, 72f, 41f, orange); db(72f, 39f)
+                    seg(60f, 66f, 50f, 98f); seg(60f, 66f, 70f, 98f)
+                }
+                "dumbbell-shoulder-press" -> {
+                    fun db(x: Float, y: Float) {
+                        seg(x - 5f, y, x + 5f, y, purple, 2.2f * sx)
+                        drawCircle(orange, 2.8f * sx, p(x - 5f, y))
+                        drawCircle(orange, 2.8f * sx, p(x + 5f, y))
+                    }
+                    head(60f, 32f); seg(60f, 40f, 60f, 68f)
+                    seg(60f, 46f, 42f, 36f, orange); seg(42f, 36f, 42f, 18f, orange); db(42f, 16f)
+                    seg(60f, 46f, 78f, 36f, orange); seg(78f, 36f, 78f, 18f, orange); db(78f, 16f)
+                    seg(60f, 68f, 50f, 98f); seg(60f, 68f, 70f, 98f)
+                }
+                "dumbbell-bent-over-row" -> {
+                    fun db(x: Float, y: Float) {
+                        seg(x - 4f, y, x + 4f, y, purple, 2.2f * sx)
+                        drawCircle(orange, 3f * sx, p(x - 4f, y))
+                        drawCircle(orange, 3f * sx, p(x + 4f, y))
+                    }
+                    head(84f, 38f, 6.5f); seg(79f, 44f, 48f, 64f, orange, 3.6f * sx)
+                    seg(70f, 50f, 64f, 74f, purple); db(64f, 77f)
+                    seg(48f, 64f, 54f, 82f); seg(54f, 82f, 48f, 99f)
+                }
+                "dumbbell-floor-press" -> {
+                    fun db(x: Float, y: Float) {
+                        seg(x - 6f, y, x + 6f, y, purple, 2.4f * sx)
+                        drawCircle(orange, 3f * sx, p(x - 6f, y))
+                        drawCircle(orange, 3f * sx, p(x + 6f, y))
+                    }
+                    head(30f, 88f, 6.5f); seg(36f, 91f, 72f, 91f)
+                    seg(48f, 91f, 48f, 54f, orange, 3.4f * sx); db(48f, 51f)
+                    seg(72f, 91f, 84f, 74f); seg(84f, 74f, 96f, 99f)
+                }
+                "dumbbell-goblet-squat" -> {
+                    head(62f, 34f); seg(60f, 42f, 46f, 68f)
+                    seg(58f, 48f, 74f, 48f, purple)
+                    drawCircle(orange, 3.6f * sx, p(76f, 45f))
+                    drawCircle(orange, 3.6f * sx, p(76f, 53f))
+                    seg(76f, 45f, 76f, 53f, purple, 2.4f * sx)
+                    seg(46f, 68f, 70f, 74f, orange); seg(70f, 74f, 60f, 100f, orange)
+                }
+                "dumbbell-rdl" -> {
+                    fun db(x: Float, y: Float) {
+                        seg(x - 5f, y, x + 5f, y, purple, 2.2f * sx)
+                        drawCircle(orange, 2.8f * sx, p(x - 5f, y))
+                        drawCircle(orange, 2.8f * sx, p(x + 5f, y))
+                    }
+                    head(88f, 40f, 6.5f); seg(82f, 45f, 46f, 62f, orange, 3.6f * sx)
+                    seg(74f, 48f, 72f, 82f, purple); db(72f, 85f)
+                    seg(46f, 62f, 52f, 99f)
+                }
+                "dumbbell-lateral-raise" -> {
+                    fun db(x: Float, y: Float) {
+                        seg(x, y - 4f, x, y + 4f, purple, 2.2f * sx)
+                        drawCircle(orange, 2.6f * sx, p(x, y - 4f))
+                        drawCircle(orange, 2.6f * sx, p(x, y + 4f))
+                    }
+                    head(60f, 28f); seg(60f, 36f, 60f, 66f)
+                    seg(60f, 44f, 26f, 44f, orange); db(23f, 44f)
+                    seg(60f, 44f, 94f, 44f, orange); db(97f, 44f)
+                    seg(60f, 66f, 50f, 98f); seg(60f, 66f, 70f, 98f)
+                }
+                "dumbbell-tricep-extension" -> {
+                    head(60f, 34f); seg(60f, 42f, 60f, 68f)
+                    seg(60f, 46f, 52f, 24f, orange); seg(60f, 46f, 68f, 24f, orange)
+                    seg(52f, 24f, 60f, 18f, purple); seg(68f, 24f, 60f, 18f, purple)
+                    drawCircle(orange, 3.2f * sx, p(56f, 16f))
+                    drawCircle(orange, 3.2f * sx, p(64f, 16f))
+                    seg(60f, 68f, 50f, 98f); seg(60f, 68f, 70f, 98f)
+                }
                 else -> { // worlds-greatest-stretch
                     head(72f, 48f, 6.5f); seg(68f, 54f, 46f, 74f)
                     seg(66f, 56f, 66f, 26f, orange); seg(66f, 56f, 76f, 98f, dim)

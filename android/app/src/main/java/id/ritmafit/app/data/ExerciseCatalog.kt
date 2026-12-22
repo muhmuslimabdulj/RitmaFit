@@ -400,6 +400,159 @@ object ExerciseCatalog {
                 "Tahan 2–3 napas sebelum beralih sisi otomatis."
             ),
             cue = "Cocok untuk pemanasan lari atau pelemasan sore."
+        ),
+        // === Latihan Dumbbell ===
+        ExerciseDef(
+            id = "dumbbell-bicep-curl",
+            name = "Dumbbell Bicep Curl",
+            category = ExerciseCategory.KEKUATAN,
+            met = 3.5,
+            metNote = "Latihan lengan beban sedang",
+            indoor = true, rainyDay = true, unilateral = false,
+            defaultWorkSec = 40, defaultRestSec = 25,
+            primaryMuscles = listOf(MuscleGroup.LENGAN),
+            secondaryMuscles = listOf(MuscleGroup.BAHU),
+            equipment = "Sepasang dumbbell",
+            difficulty = "Pemula",
+            steps = listOf(
+                "Berdiri tegak dengan siku rapat di sisi tubuh, telapak tangan menghadap depan.",
+                "Angkat kedua dumbbell ke arah bahu tanpa mengayunkan punggung.",
+                "Turunkan perlahan selama 2–3 detik ke posisi awal."
+            ),
+            cue = "Kunci bahu dan bahu atas tetap diam; fokus di otot lengan."
+        ),
+        ExerciseDef(
+            id = "dumbbell-shoulder-press",
+            name = "Dumbbell Shoulder Press",
+            category = ExerciseCategory.KEKUATAN,
+            met = 4.2,
+            metNote = "Tekanan bahu vertikal beban sedang",
+            indoor = true, rainyDay = true, unilateral = false,
+            defaultWorkSec = 40, defaultRestSec = 25,
+            primaryMuscles = listOf(MuscleGroup.BAHU, MuscleGroup.LENGAN),
+            secondaryMuscles = listOf(MuscleGroup.CORE),
+            equipment = "Sepasang dumbbell",
+            difficulty = "Menengah",
+            steps = listOf(
+                "Pegang dumbbell sejajar telinga, siku sedikit di depan garis bahu.",
+                "Dorong ke atas hingga lengan hampir lurus sambil mengencangkan perut.",
+                "Turunkan terkendali kembali ke sejajar telinga."
+            ),
+            cue = "Jangan melengkungkan punggung bawah saat mendorong beban."
+        ),
+        ExerciseDef(
+            id = "dumbbell-bent-over-row",
+            name = "Dumbbell Bent-Over Row",
+            category = ExerciseCategory.KEKUATAN,
+            met = 4.8,
+            metNote = "Tarikan punggung beban majemuk",
+            indoor = true, rainyDay = true, unilateral = false,
+            defaultWorkSec = 45, defaultRestSec = 25,
+            primaryMuscles = listOf(MuscleGroup.PUNGGUNG, MuscleGroup.LENGAN),
+            secondaryMuscles = listOf(MuscleGroup.BAHU, MuscleGroup.CORE),
+            equipment = "Sepasang dumbbell",
+            difficulty = "Menengah",
+            steps = listOf(
+                "Tekuk pinggul ke depan ±45°, punggung lurus, lutut sedikit ditekuk.",
+                "Tarik kedua dumbbell ke arah pinggang sambil merapatkan tulang belikat.",
+                "Tahan sejenak di atas lalu turunkan perlahan."
+            ),
+            cue = "Pandangan ke lantai depan agar leher tetap netral."
+        ),
+        ExerciseDef(
+            id = "dumbbell-floor-press",
+            name = "Dumbbell Floor Press",
+            category = ExerciseCategory.KEKUATAN,
+            met = 4.5,
+            metNote = "Dorongan dada aman tanpa bench",
+            indoor = true, rainyDay = true, unilateral = false,
+            defaultWorkSec = 40, defaultRestSec = 25,
+            primaryMuscles = listOf(MuscleGroup.DADA, MuscleGroup.LENGAN),
+            secondaryMuscles = listOf(MuscleGroup.BAHU),
+            equipment = "Sepasang dumbbell + matras",
+            difficulty = "Pemula",
+            steps = listOf(
+                "Berbaring telentang dengan lutut ditekuk, siku di lantai membentuk sudut ±45°.",
+                "Dorong kedua dumbbell lurus ke atas dada sampai lengan lurus.",
+                "Turunkan terkendali hingga bagian belakang lengan menyentuh lantai."
+            ),
+            cue = "Jeda 1 detik di lantai untuk menjaga bahu tetap aman."
+        ),
+        ExerciseDef(
+            id = "dumbbell-goblet-squat",
+            name = "Dumbbell Goblet Squat",
+            category = ExerciseCategory.KEKUATAN,
+            met = 5.5,
+            metNote = "Squat beban depan kaki & inti",
+            indoor = true, rainyDay = true, unilateral = false,
+            defaultWorkSec = 45, defaultRestSec = 30,
+            primaryMuscles = listOf(MuscleGroup.PAHA, MuscleGroup.GLUTE),
+            secondaryMuscles = listOf(MuscleGroup.CORE, MuscleGroup.PUNGGUNG),
+            equipment = "1 dumbbell",
+            difficulty = "Menengah",
+            steps = listOf(
+                "Pegang satu dumbbell vertikal di depan dada dengan kedua tangan.",
+                "Turunkan pinggul ke belakang dan bawah dengan dada tetap tegak.",
+                "Dorong lantai lewat tumit untuk berdiri kembali."
+            ),
+            cue = "Jaga lutut sejajar dengan arah ujung jari kaki."
+        ),
+        ExerciseDef(
+            id = "dumbbell-rdl",
+            name = "Dumbbell Romanian Deadlift",
+            category = ExerciseCategory.KEKUATAN,
+            met = 5.0,
+            metNote = "Hip hinge paha belakang & glute",
+            indoor = true, rainyDay = true, unilateral = false,
+            defaultWorkSec = 45, defaultRestSec = 25,
+            primaryMuscles = listOf(MuscleGroup.GLUTE, MuscleGroup.PAHA, MuscleGroup.PUNGGUNG),
+            secondaryMuscles = listOf(MuscleGroup.CORE),
+            equipment = "Sepasang dumbbell",
+            difficulty = "Menengah",
+            steps = listOf(
+                "Berdiri dengan kaki selebar bahu, pegang dumbbell di depan paha.",
+                "Dorong pinggul ke belakang sambil meluncurkan dumbbell dekat tulang kering.",
+                "Berhenti saat punggung bawah masih lurus dan terasa tarikan hamstring, lalu naik."
+            ),
+            cue = "Fokus mendorong pinggul ke belakang, bukan membungkukkan punggung."
+        ),
+        ExerciseDef(
+            id = "dumbbell-lateral-raise",
+            name = "Dumbbell Lateral Raise",
+            category = ExerciseCategory.KEKUATAN,
+            met = 3.5,
+            metNote = "Isolasi bahu samping",
+            indoor = true, rainyDay = true, unilateral = false,
+            defaultWorkSec = 35, defaultRestSec = 20,
+            primaryMuscles = listOf(MuscleGroup.BAHU),
+            secondaryMuscles = listOf(MuscleGroup.LENGAN),
+            equipment = "Sepasang dumbbell ringan",
+            difficulty = "Pemula",
+            steps = listOf(
+                "Berdiri tegak dengan dumbbell di samping paha dan siku sedikit ditekuk.",
+                "Angkat lengan ke samping hingga sejajar bahu.",
+                "Turunkan perlahan tanpa menjatuhkan beban."
+            ),
+            cue = "Pakai beban ringan agar tidak mengangkat bahu ke telinga."
+        ),
+        ExerciseDef(
+            id = "dumbbell-tricep-extension",
+            name = "Dumbbell Tricep Extension",
+            category = ExerciseCategory.KEKUATAN,
+            met = 3.5,
+            metNote = "Isolasi lengan belakang",
+            indoor = true, rainyDay = true, unilateral = false,
+            defaultWorkSec = 40, defaultRestSec = 20,
+            primaryMuscles = listOf(MuscleGroup.LENGAN),
+            secondaryMuscles = listOf(MuscleGroup.CORE),
+            equipment = "1 dumbbell",
+            difficulty = "Pemula",
+            steps = listOf(
+                "Pegang satu dumbbell di atas kepala dengan kedua tangan.",
+                "Tekuk siku untuk menurunkan dumbbell ke belakang kepala sambil menjaga siku diam.",
+                "Luruskan kembali ke atas dengan kontrol."
+            ),
+            cue = "Jaga siku tetap dekat ke sisi kepala."
         )
     )
 
@@ -423,6 +576,26 @@ object ExerciseCatalog {
                 PresetStep("high-knees", 35, 25, "Akselerasi"),
                 PresetStep("jump-rope", 60, 25, "Set 3"),
                 PresetStep("shadow-boxing", 50, 20, "Pemulihan Aktif"),
+                PresetStep("cat-cow", 45, 10, "Pendinginan")
+            )
+        ),
+        RoutinePreset(
+            id = "preset-dumbbell-full",
+            name = "Dumbbell Full Body",
+            shortName = "Dumbbell",
+            badge = "Beban",
+            description = "Sirkuit dumbbell seimbang untuk dada, punggung, bahu, lengan, paha, dan glute.",
+            category = ExerciseCategory.KEKUATAN,
+            rainyDay = true,
+            steps = listOf(
+                PresetStep("jumping-jacks", 35, 15, "Pemanasan"),
+                PresetStep("dumbbell-goblet-squat", 45, 25, "Kaki & Inti"),
+                PresetStep("dumbbell-floor-press", 45, 25, "Dada"),
+                PresetStep("dumbbell-bent-over-row", 45, 25, "Punggung"),
+                PresetStep("dumbbell-rdl", 45, 25, "Glute & Hamstring"),
+                PresetStep("dumbbell-shoulder-press", 40, 25, "Bahu"),
+                PresetStep("dumbbell-bicep-curl", 40, 20, "Bicep"),
+                PresetStep("dumbbell-tricep-extension", 40, 20, "Tricep"),
                 PresetStep("cat-cow", 45, 10, "Pendinginan")
             )
         ),

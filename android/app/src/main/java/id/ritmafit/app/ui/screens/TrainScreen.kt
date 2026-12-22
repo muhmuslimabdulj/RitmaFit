@@ -85,6 +85,7 @@ fun TrainScreen(
                 "kardio" -> ex.category == ExerciseCategory.KARDIO
                 "kekuatan" -> ex.category == ExerciseCategory.KEKUATAN
                 "mobilitas" -> ex.category == ExerciseCategory.MOBILITAS
+                "dumbbell" -> ex.id.startsWith("dumbbell-") || ex.equipment.contains("dumbbell", ignoreCase = true)
                 "hujan" -> ex.rainyDay
                 else -> true
             }
@@ -107,7 +108,7 @@ fun TrainScreen(
     ) {
         item(key = "subtabs") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                RfChip("Katalog (20)", subView == 0, onClick = { onSelectSubView(0) })
+                RfChip("Katalog (${ExerciseCatalog.exercises.size})", subView == 0, onClick = { onSelectSubView(0) })
                 RfChip("Rutinitas Siap", subView == 1, onClick = { onSelectSubView(1) })
                 RfChip("Jadwal Mingguan", subView == 2, onClick = { onSelectSubView(2) })
             }
@@ -217,7 +218,7 @@ fun TrainScreen(
                         value = searchQuery,
                         onValueChange = onSearchChange,
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Cari gerakan (Skipping, Plank, Squat…)", color = RfColors.TextMuted, fontSize = 13.5.sp) },
+                        placeholder = { Text("Cari gerakan (Dumbbell, Skipping, Plank…)", color = RfColors.TextMuted, fontSize = 13.5.sp) },
                         leadingIcon = { Icon(Icons.Rounded.Search, null, tint = RfColors.TextMuted) },
                         singleLine = true,
                         shape = RoundedCornerShape(15.dp),
@@ -233,7 +234,14 @@ fun TrainScreen(
                 }
                 item(key = "filters") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        listOf("semua" to "Semua (20)", "kardio" to "Kardio", "kekuatan" to "Kekuatan", "mobilitas" to "Mobilitas", "hujan" to "Indoor Hujan")
+                        listOf(
+                            "semua" to "Semua (${ExerciseCatalog.exercises.size})",
+                            "dumbbell" to "Dumbbell",
+                            "kardio" to "Kardio",
+                            "kekuatan" to "Kekuatan",
+                            "mobilitas" to "Mobilitas",
+                            "hujan" to "Indoor Hujan"
+                        )
                             .forEach { (k, lbl) ->
                                 RfChip(lbl, filter == k, onClick = { onSelectFilter(k) })
                             }
