@@ -5,9 +5,15 @@
   "type": "module",
   "description": "Aplikasi kebugaran offline-first, multi-user lokal, tanpa API key dan tanpa login (PWA + Android Kotlin WebView).",
   "scripts": {
-    "dev": "python3 -m http.server 4173 --directory web",
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node scripts/build-bundle.mjs",
+    "lint": "node --check server.js && node --check web/src/app.js && node --check scripts/build-bundle.mjs",
     "test": "node --test tests/core.test.mjs",
     "bundle": "node scripts/build-bundle.mjs",
     "sync-android": "node scripts/sync-android.mjs"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
   }
 }
