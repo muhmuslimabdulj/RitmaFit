@@ -107,6 +107,19 @@ fun tabularStyle(
     fontFeatureSettings = "tnum"
 )
 
+private val BentoCardShape = RoundedCornerShape(22.dp)
+private val PillShape = RoundedCornerShape(999.dp)
+private val PrimaryButtonShape = RoundedCornerShape(15.dp)
+private val SecondaryButtonShape = RoundedCornerShape(13.dp)
+private val FormulaBoxShape = RoundedCornerShape(12.dp)
+private val NoticeBannerShape = RoundedCornerShape(14.dp)
+
+private val DefaultCardBrush = Brush.verticalGradient(listOf(RfColors.CardElevated, RfColors.CardDark))
+private val IndigoCardBrush = Brush.verticalGradient(listOf(RfColors.CardIndigoTop, RfColors.CardDark))
+private val WarmCardBrush = Brush.verticalGradient(listOf(RfColors.CardWarmTop, RfColors.CardDark))
+private val PrimaryOrangeBrush = Brush.horizontalGradient(listOf(RfColors.OrangeBright, RfColors.OrangeDark))
+private val AvatarGradientBrush = Brush.linearGradient(listOf(RfColors.Purple, RfColors.Orange))
+
 @Composable
 fun BentoCard(
     modifier: Modifier = Modifier,
@@ -115,16 +128,16 @@ fun BentoCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val bgBrush = when (variant) {
-        "indigo" -> Brush.verticalGradient(listOf(RfColors.CardIndigoTop, RfColors.CardDark))
-        "warm" -> Brush.verticalGradient(listOf(RfColors.CardWarmTop, RfColors.CardDark))
-        else -> Brush.verticalGradient(listOf(RfColors.CardElevated, RfColors.CardDark))
+        "indigo" -> IndigoCardBrush
+        "warm" -> WarmCardBrush
+        else -> DefaultCardBrush
     }
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(BentoCardShape)
             .background(bgBrush)
-            .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(22.dp))
+            .border(1.dp, RfColors.BorderSubtle, BentoCardShape)
             .padding(padding),
         content = content
     )
@@ -152,7 +165,7 @@ fun MetricPill(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(999.dp),
+        shape = PillShape,
         color = bgColor,
         modifier = modifier
     ) {
@@ -194,9 +207,9 @@ fun RfChip(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .defaultMinSize(minHeight = 36.dp)
-            .clip(RoundedCornerShape(999.dp))
+            .clip(PillShape)
             .background(bg)
-            .border(1.dp, stroke, RoundedCornerShape(999.dp))
+            .border(1.dp, stroke, PillShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 13.dp, vertical = 7.dp)
     ) {
@@ -222,8 +235,8 @@ fun PrimaryOrangeButton(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 50.dp)
-            .clip(RoundedCornerShape(15.dp))
-            .background(Brush.horizontalGradient(listOf(RfColors.OrangeBright, RfColors.OrangeDark)))
+            .clip(PrimaryButtonShape)
+            .background(PrimaryOrangeBrush)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
@@ -252,7 +265,7 @@ fun SecondaryDarkButton(
     Button(
         onClick = onClick,
         modifier = modifier.defaultMinSize(minHeight = 44.dp),
-        shape = RoundedCornerShape(13.dp),
+        shape = SecondaryButtonShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = if (isDanger) RfColors.DangerSoft else Color(0x12FFFFFF),
             contentColor = if (isDanger) RfColors.Danger else RfColors.TextPrimary
@@ -272,7 +285,7 @@ fun AvatarCircle(initials: String, size: Dp = 30.dp) {
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(RfColors.Purple, RfColors.Orange)))
+            .background(AvatarGradientBrush)
     ) {
         Text(
             text = initials,
@@ -288,9 +301,9 @@ fun FormulaBox(text: String, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(FormulaBoxShape)
             .background(Color(0x8806070B))
-            .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(12.dp))
+            .border(1.dp, RfColors.BorderSubtle, FormulaBoxShape)
             .padding(11.dp)
     ) {
         Text(
@@ -317,9 +330,9 @@ fun NoticeBanner(
         verticalAlignment = Alignment.Top,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(NoticeBannerShape)
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(14.dp))
+            .border(1.dp, border, NoticeBannerShape)
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         if (icon != null) {

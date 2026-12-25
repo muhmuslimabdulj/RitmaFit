@@ -1,6 +1,7 @@
 package id.ritmafit.app.ui
 
 import android.app.Application
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import id.ritmafit.app.audio.ToneCuePlayer
@@ -23,6 +24,7 @@ import id.ritmafit.app.model.AppSettings
 import id.ritmafit.app.model.BackupPayload
 import id.ritmafit.app.model.CoachGoal
 import id.ritmafit.app.model.DaySchedule
+import id.ritmafit.app.model.DaySkipLog
 import id.ritmafit.app.model.DistanceUnit
 import id.ritmafit.app.model.ExerciseDef
 import id.ritmafit.app.model.IntakeLog
@@ -31,8 +33,10 @@ import id.ritmafit.app.model.MuscleGroup
 import id.ritmafit.app.model.Profile
 import id.ritmafit.app.model.ReadinessLevel
 import id.ritmafit.app.model.RoutinePreset
+import id.ritmafit.app.model.SavedMealTemplate
 import id.ritmafit.app.model.SessionTimelineStep
 import id.ritmafit.app.model.Sex
+import id.ritmafit.app.model.SkipReason
 import id.ritmafit.app.model.WaistLog
 import id.ritmafit.app.model.WaterLog
 import id.ritmafit.app.model.WeeklySchedule
@@ -62,6 +66,7 @@ enum class AppTab(val label: String) {
     HISTORY("Riwayat & Ekspor")
 }
 
+@Immutable
 data class DashboardMetrics(
     val profile: Profile,
     val todayKey: String,
@@ -95,7 +100,12 @@ data class DashboardMetrics(
     val dailyProteinGoalG: Int,
     val todayWaterMl: Int,
     val latestWaist: WaistLog?,
-    val previousWaist: WaistLog?
+    val previousWaist: WaistLog?,
+    val todayWeightLog: WeightLog?,
+    val todayWorkouts: List<WorkoutSession>,
+    val todayWaistLog: WaistLog?,
+    val todaySkip: DaySkipLog?,
+    val profileSkipLogs: List<DaySkipLog>
 )
 
 sealed class ActiveSheet {
@@ -104,12 +114,14 @@ sealed class ActiveSheet {
     data class WaistEditor(val existing: WaistLog? = null) : ActiveSheet()
     data class ExerciseDetail(val exercise: ExerciseDef) : ActiveSheet()
     data class ManualWorkout(val existing: WorkoutSession? = null) : ActiveSheet()
+    data object SkipWorkout : ActiveSheet()
     data class ProfileManager(val editing: Profile? = null, val creatingNew: Boolean = false) : ActiveSheet()
     data object Settings : ActiveSheet()
     data class ImportActivityPreview(val format: String, val session: WorkoutSession, val durationEstimated: Boolean) : ActiveSheet()
     data class ImportJsonPreview(val payload: BackupPayload) : ActiveSheet()
 }
 
+@Immutable
 data class PlayerSegment(
     val phase: String, // "work" | "rest" | "switch"
     val exerciseId: String,
@@ -120,6 +132,7 @@ data class PlayerSegment(
     val sideLabel: String? = null
 )
 
+@Immutable
 data class PlayerState(
     val title: String,
     val category: String,
@@ -143,6 +156,7 @@ data class ToastEvent(
     val undoAction: (suspend () -> Unit)? = null
 )
 
+@Immutable
 data class UiState(
     val loading: Boolean = true,
     val tab: AppTab = AppTab.TODAY,
@@ -166,7 +180,7 @@ data class UiState(
     val sessionFilter: String = "semua",
     val snapshotRange: SnapshotRange = SnapshotRange.D14,
     val snapshotIncludeNotes: Boolean = false,
-    val player: PlayerState? = null
+    val showGuideOverlay: Boolean = false
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -177,8 +191,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
+    private val _playerState = MutableStateFlow<PlayerState?>(null)
+    val playerState: StateFlow<PlayerState?> = _playerState.asStateFlow()
+
     private val _toasts = MutableSharedFlow<ToastEvent>(extraBufferCapacity = 4)
     val toasts: SharedFlow<ToastEvent> = _toasts.asSharedFlow()
+
+    private val _requestEnableNotifications = MutableSharedFlow<Unit>(extraBufferCapacity = 2)
+    val requestEnableNotifications: SharedFlow<Unit> = _requestEnableNotifications.asSharedFlow()
 
     private var timerJob: Job? = null
 
@@ -263,6 +283,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val todayWaterMl = waterLogs.firstOrNull { it.dateKey == today }?.amountMl ?: 0
         val latestWaist = waistLogs.firstOrNull()
         val prevWaist = waistLogs.getOrNull(1)
+        val todayWeightLog = wLogs.filter { it.dateKey == today }.maxByOrNull { it.timestampIso }
+        val todayWorkouts = workouts.filter { it.dateKey == today }.sortedByDescending { it.timestampIso }
+        val todayWaistLog = waistLogs.firstOrNull { it.dateKey == today }
+        val profileSkipLogs = snap.settings.skipLogs
+            .filter { it.profileId == profile.id }
+            .sortedByDescending { it.dateKey }
+        val todaySkip = profileSkipLogs.firstOrNull { it.dateKey == today }
 
         val dailyGuide = RecommendationEngine.buildDailyGuide(
             profile = profile,
@@ -279,7 +306,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             weekSessionsCount = weekWorkouts.size,
             weekDistanceKm = weekDistKm,
             coachGoal = snap.settings.coachGoal,
-            readiness = effectiveReadiness
+            readiness = effectiveReadiness,
+            todayIntakeKcal = todayIntakeKcal,
+            todayMealsCount = todayMeals.size,
+            calorieTargetKcal = baseTarget,
+            todayProteinG = todayProteinG,
+            proteinGoalG = proteinGoalG,
+            todayWaterMl = todayWaterMl,
+            waterGoalMl = profile.dailyWaterGoalMl,
+            skipLogs = snap.settings.skipLogs,
+            notifEnabled = snap.settings.notifEnabled
         )
 
         return DashboardMetrics(
@@ -315,7 +351,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             dailyProteinGoalG = proteinGoalG,
             todayWaterMl = todayWaterMl,
             latestWaist = latestWaist,
-            previousWaist = prevWaist
+            previousWaist = prevWaist,
+            todayWeightLog = todayWeightLog,
+            todayWorkouts = todayWorkouts,
+            todayWaistLog = todayWaistLog,
+            todaySkip = todaySkip,
+            profileSkipLogs = profileSkipLogs
         )
     }
 
@@ -331,6 +372,166 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setBodySide(front: Boolean) = _uiState.update { it.copy(bodyFront = front) }
     fun toggleFormulaCard() = _uiState.update { it.copy(showFormulaCard = !it.showFormulaCard) }
     fun toggleCoachReasons() = _uiState.update { it.copy(showCoachReasons = !it.showCoachReasons) }
+    fun openGuideOverlay() = _uiState.update { it.copy(showGuideOverlay = true) }
+    fun dismissGuideOverlay() = _uiState.update { it.copy(showGuideOverlay = false) }
+    fun toggleSimpleMode() = updateSettings { it.copy(simpleMode = !it.simpleMode) }
+    fun openTrainPresets() = _uiState.update { it.copy(tab = AppTab.TRAIN, trainSubView = 1) }
+
+    fun skipOnboarding() {
+        _uiState.update { it.copy(showGuideOverlay = false) }
+        updateSettings { it.copy(onboardingCompleted = true) }
+    }
+
+    fun completeOnboarding(
+        name: String,
+        age: Int,
+        heightCm: Double,
+        sex: Sex,
+        currentWeightKg: Double,
+        goalWeightKg: Double,
+        coachGoal: CoachGoal,
+        clearDemo: Boolean
+    ) {
+        val snap = _uiState.value.snapshot ?: return
+        val curProfile = _uiState.value.metrics?.profile ?: return
+        val cleanName = name.trim().ifBlank { curProfile.name }
+        val safeAge = age.coerceIn(12, 100)
+        val safeHeight = heightCm.coerceIn(110.0, 230.0)
+        val safeCurrent = currentWeightKg.coerceIn(30.0, 250.0)
+        val safeGoal = goalWeightKg.coerceIn(30.0, 250.0)
+        val diff = safeCurrent - safeGoal
+        val shortGoal = if (kotlin.math.abs(diff) > 4.0) {
+            ((safeCurrent - diff * 0.45) * 10.0).roundToInt() / 10.0
+        } else {
+            safeGoal
+        }
+        val bmr = TdeeAdaptiveEngine.calculateBmrMifflin(safeCurrent, safeHeight, safeAge, sex)
+        val newBaseline = (bmr * 1.42).roundToInt().coerceIn(1200, 4500)
+
+        viewModelScope.launch {
+            if (clearDemo && snap.hasDemoData) {
+                repo.clearDemoData()
+            }
+            val updatedProfile = curProfile.copy(
+                name = cleanName,
+                age = safeAge,
+                heightCm = safeHeight,
+                sex = sex,
+                startWeightKg = safeCurrent,
+                shortGoalKg = shortGoal,
+                longGoalKg = safeGoal,
+                baselineTdee = newBaseline
+            )
+            repo.upsertProfile(updatedProfile, activate = true)
+
+            val today = UnitFormatter.todayDateKey()
+            val hasWeightToday = !clearDemo && _uiState.value.metrics?.todayWeightLog != null
+            if (!hasWeightToday) {
+                repo.upsertWeight(
+                    WeightLog(
+                        id = UnitFormatter.createId("w"),
+                        profileId = updatedProfile.id,
+                        dateKey = today,
+                        timestampIso = UnitFormatter.nowIso(),
+                        weightKg = ((safeCurrent * 1000.0).roundToInt() / 1000.0),
+                        bowelMovement = true,
+                        urinated = true,
+                        note = "Berat awal"
+                    )
+                )
+            }
+            val nextSettings = snap.settings.copy(
+                onboardingCompleted = true,
+                coachGoal = coachGoal,
+                simpleMode = true
+            )
+            repo.saveSettings(nextSettings)
+            ReminderScheduler.syncAll(getApplication(), nextSettings)
+            _uiState.update { it.copy(showGuideOverlay = false) }
+            emitToast("Selamat datang, $cleanName! Coach siap membimbingmu hari ini.")
+        }
+    }
+
+    fun saveTodaySkip(reason: SkipReason, note: String) {
+        val m = _uiState.value.metrics ?: return
+        val prevSettings = _uiState.value.snapshot?.settings ?: AppSettings()
+        val prevLogs = prevSettings.skipLogs
+        val entry = DaySkipLog(
+            profileId = m.profile.id,
+            dateKey = m.todayKey,
+            reason = reason,
+            note = note.trim()
+        )
+        val updatedLogs = (prevLogs.filterNot { it.profileId == m.profile.id && it.dateKey == m.todayKey } + entry)
+            .takeLast(90)
+        val updatedSettings = prevSettings.copy(skipLogs = updatedLogs)
+        viewModelScope.launch {
+            repo.saveSettings(updatedSettings)
+            ReminderScheduler.syncAll(getApplication(), updatedSettings)
+            openSheet(null)
+            emitToast("Izin/istirahat hari ini dicatat. Coach akan sesuaikan rencana besok.") {
+                repo.saveSettings(prevSettings)
+                ReminderScheduler.syncAll(getApplication(), prevSettings)
+            }
+        }
+    }
+
+    fun clearTodaySkip() {
+        val m = _uiState.value.metrics ?: return
+        val prevSettings = _uiState.value.snapshot?.settings ?: AppSettings()
+        val updatedLogs = prevSettings.skipLogs.filterNot { it.profileId == m.profile.id && it.dateKey == m.todayKey }
+        val updatedSettings = prevSettings.copy(skipLogs = updatedLogs)
+        viewModelScope.launch {
+            repo.saveSettings(updatedSettings)
+            ReminderScheduler.syncAll(getApplication(), updatedSettings)
+            openSheet(null)
+            emitToast("Skip hari ini dibatalkan. Semangat latihan!") {
+                repo.saveSettings(prevSettings)
+                ReminderScheduler.syncAll(getApplication(), prevSettings)
+            }
+        }
+    }
+
+    fun deleteSkipLog(skip: DaySkipLog) {
+        val prevSettings = _uiState.value.snapshot?.settings ?: AppSettings()
+        val updatedLogs = prevSettings.skipLogs.filterNot { it.profileId == skip.profileId && it.dateKey == skip.dateKey }
+        val updatedSettings = prevSettings.copy(skipLogs = updatedLogs)
+        viewModelScope.launch {
+            repo.saveSettings(updatedSettings)
+            ReminderScheduler.syncAll(getApplication(), updatedSettings)
+            emitToast("Catatan istirahat dihapus.") {
+                repo.saveSettings(prevSettings)
+                ReminderScheduler.syncAll(getApplication(), prevSettings)
+            }
+        }
+    }
+
+    fun saveFavoriteMeal(label: String, kcal: Int, proteinG: Double?) {
+        val cleanLabel = label.trim()
+        if (cleanLabel.isBlank() || kcal <= 0) return
+        val prevSettings = _uiState.value.snapshot?.settings ?: AppSettings()
+        val item = SavedMealTemplate(
+            id = UnitFormatter.createId("fav"),
+            label = cleanLabel,
+            kcal = kcal.coerceIn(1, 5000),
+            proteinG = proteinG?.coerceIn(0.1, 300.0)
+        )
+        val deduped = prevSettings.favoriteMeals.filterNot { it.label.equals(cleanLabel, ignoreCase = true) }
+        val updated = prevSettings.copy(favoriteMeals = (listOf(item) + deduped).take(24))
+        viewModelScope.launch {
+            repo.saveSettings(updated)
+            emitToast("\"$cleanLabel\" disimpan ke Menu Favoritku.")
+        }
+    }
+
+    fun deleteFavoriteMeal(id: String) {
+        val prevSettings = _uiState.value.snapshot?.settings ?: AppSettings()
+        val updated = prevSettings.copy(favoriteMeals = prevSettings.favoriteMeals.filterNot { it.id == id })
+        viewModelScope.launch {
+            repo.saveSettings(updated)
+            emitToast("Menu favorit dihapus.") { repo.saveSettings(prevSettings) }
+        }
+    }
 
     fun setCoachGoal(goal: CoachGoal) {
         updateSettings { it.copy(coachGoal = goal) }
@@ -342,6 +543,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun executeCoachAction(action: RecommendationEngine.CoachAction) {
+        val m = _uiState.value.metrics
         when (action.type) {
             RecommendationEngine.ActionType.START_PRESET -> {
                 val pId = action.presetId ?: return
@@ -353,13 +555,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val ex = ExerciseCatalog.findById(exId) ?: return
                 openSheet(ActiveSheet.ExerciseDetail(ex))
             }
-            RecommendationEngine.ActionType.LOG_WEIGHT -> openSheet(ActiveSheet.WeightEditor())
+            RecommendationEngine.ActionType.LOG_WEIGHT -> openSheet(ActiveSheet.WeightEditor(m?.todayWeightLog))
+            RecommendationEngine.ActionType.EDIT_WEIGHT -> openSheet(ActiveSheet.WeightEditor(m?.todayWeightLog))
+            RecommendationEngine.ActionType.LOG_MEAL -> openSheet(ActiveSheet.MealEditor())
+            RecommendationEngine.ActionType.LOG_WATER -> {
+                adjustWater(250)
+                emitToast("+250 ml air minum dicatat!")
+            }
+            RecommendationEngine.ActionType.LOG_WAIST -> openSheet(ActiveSheet.WaistEditor(m?.todayWaistLog))
             RecommendationEngine.ActionType.LOG_RUN -> openSheet(ActiveSheet.ManualWorkout())
+            RecommendationEngine.ActionType.SKIP_WORKOUT -> openSheet(ActiveSheet.SkipWorkout)
             RecommendationEngine.ActionType.FILTER_MUSCLE -> {
                 val mg = action.muscleGroup ?: return
                 jumpToMuscleExercises(mg)
             }
             RecommendationEngine.ActionType.OPEN_SETTINGS -> openSheet(ActiveSheet.Settings)
+            RecommendationEngine.ActionType.ENABLE_REMINDERS -> {
+                _requestEnableNotifications.tryEmit(Unit)
+            }
         }
     }
 
@@ -488,6 +701,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteWeight(log: WeightLog) {
         viewModelScope.launch {
             repo.deleteWeight(log.id)
+            openSheet(null)
             emitToast("Log berat dihapus.") { repo.upsertWeight(log) }
         }
     }
@@ -550,6 +764,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteWorkout(session: WorkoutSession) {
         viewModelScope.launch {
             repo.deleteWorkout(session.id)
+            openSheet(null)
             emitToast("Sesi latihan dihapus.") { repo.upsertWorkout(session) }
         }
     }
@@ -863,6 +1078,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (steps.isEmpty()) return
         val switchSec = _uiState.value.snapshot?.settings?.autoSwitchSideSec ?: 3
         val timeline = mutableListOf<PlayerSegment>()
+        val firstStep = steps.first()
+        timeline.add(
+            PlayerSegment(
+                phase = "prep",
+                exerciseId = firstStep.exerciseId,
+                name = "Bersiap: ${firstStep.name}",
+                met = 1.5,
+                durationSec = 5,
+                cue = "Letakkan HP di posisi nyaman & ambil posisi awal."
+            )
+        )
         for (s in steps) {
             if (s.unilateral) {
                 timeline.add(PlayerSegment("work", s.exerciseId, "${s.name} (Kiri)", s.met, max(10, s.workSec), s.cue, "Sisi Kiri"))
@@ -884,8 +1110,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             paused = false, elapsedByExercise = emptyList(),
             startedAtIso = UnitFormatter.nowIso()
         )
-        _uiState.update { it.copy(player = player) }
-        tonePlayer.play(ToneCuePlayer.CueKind.START_WORK, _uiState.value.snapshot?.settings?.soundEnabled ?: true)
+        _playerState.value = player
+        tonePlayer.play(ToneCuePlayer.CueKind.TICK, _uiState.value.snapshot?.settings?.soundEnabled ?: true)
         startTicker()
     }
 
@@ -894,7 +1120,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         timerJob = viewModelScope.launch {
             while (true) {
                 delay(1000L)
-                val p = _uiState.value.player ?: break
+                val p = _playerState.value ?: break
                 if (p.paused) continue
                 val seg = p.current
                 val nextElapsed = if (seg.phase == "work") {
@@ -912,24 +1138,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     tonePlayer.play(ToneCuePlayer.CueKind.TICK, soundOn)
                 }
                 if (nextRem <= 0) {
-                    _uiState.update { it.copy(player = p.copy(elapsedByExercise = nextElapsed)) }
+                    _playerState.value = p.copy(elapsedByExercise = nextElapsed)
                     advanceSegment(1)
                 } else {
-                    _uiState.update { it.copy(player = p.copy(remainingSec = nextRem, elapsedByExercise = nextElapsed)) }
+                    _playerState.value = p.copy(remainingSec = nextRem, elapsedByExercise = nextElapsed)
                 }
             }
         }
     }
 
-    fun togglePlayerPause() = _uiState.update { st ->
-        st.copy(player = st.player?.copy(paused = !st.player.paused))
+    fun togglePlayerPause() = _playerState.update { p ->
+        p?.copy(paused = !p.paused)
     }
 
     fun advanceSegment(delta: Int) {
-        val p = _uiState.value.player ?: return
+        val p = _playerState.value ?: return
         val nextIdx = p.index + delta
         if (nextIdx < 0) {
-            _uiState.update { it.copy(player = p.copy(index = 0, remainingSec = p.timeline[0].durationSec)) }
+            _playerState.value = p.copy(index = 0, remainingSec = p.timeline[0].durationSec)
         } else if (nextIdx >= p.timeline.size) {
             finishPlayer(discard = false)
         } else {
@@ -941,19 +1167,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 else -> ToneCuePlayer.CueKind.START_WORK
             }
             tonePlayer.play(kind, soundOn)
-            _uiState.update { it.copy(player = p.copy(index = nextIdx, remainingSec = seg.durationSec)) }
+            _playerState.value = p.copy(index = nextIdx, remainingSec = seg.durationSec)
         }
     }
 
     fun closePlayerWithGuard() {
-        val p = _uiState.value.player ?: return
+        val p = _playerState.value ?: return
         finishPlayer(discard = p.totalElapsedSec < 10)
     }
 
     fun finishPlayer(discard: Boolean) {
         timerJob?.cancel()
-        val p = _uiState.value.player ?: return
-        _uiState.update { it.copy(player = null) }
+        val p = _playerState.value ?: return
+        _playerState.value = null
         if (discard || p.elapsedByExercise.isEmpty()) return
 
         val profileId = _uiState.value.metrics?.profile?.id ?: return

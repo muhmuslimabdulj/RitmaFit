@@ -41,7 +41,6 @@ object TdeeAdaptiveEngine {
         val adj = when (sex) {
             Sex.MALE -> base + 5.0
             Sex.FEMALE -> base - 161.0
-            Sex.OTHER -> base - 78.0
         }
         return adj.roundToInt()
     }

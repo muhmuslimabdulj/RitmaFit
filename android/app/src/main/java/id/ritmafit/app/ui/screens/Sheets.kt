@@ -65,6 +65,7 @@ import id.ritmafit.app.model.IntakeLog
 import id.ritmafit.app.model.MealType
 import id.ritmafit.app.model.Profile
 import id.ritmafit.app.model.Sex
+import id.ritmafit.app.model.SkipReason
 import id.ritmafit.app.model.WaistLog
 import id.ritmafit.app.model.WeightLog
 import id.ritmafit.app.model.WeightUnit
@@ -95,13 +96,19 @@ fun RitmaFitBottomSheetHost(
     settings: AppSettings,
     onDismiss: () -> Unit,
     onSaveWeight: (WeightLog?, Double, String, String, Boolean, Boolean, Boolean, String) -> Unit,
+    onDeleteWeight: (WeightLog) -> Unit,
     onSaveMeal: (IntakeLog?, MealType, String, Int, Double?, String) -> Unit,
     onSaveParsedMeals: (List<MealTextParser.ParsedMealItem>, MealType, String) -> Unit,
     onDeleteMeal: (IntakeLog) -> Unit,
+    onSaveFavoriteMeal: (String, Int, Double?) -> Unit,
+    onDeleteFavoriteMeal: (String) -> Unit,
     onSaveWaist: (WaistLog?, Double, String, String) -> Unit,
     onDeleteWaist: (WaistLog) -> Unit,
     onStartExercise: (ExerciseDef) -> Unit,
     onSaveManualWorkout: (WorkoutSession?, String, String, String, Int, Double, Int, Int?, String) -> Unit,
+    onDeleteWorkout: (WorkoutSession) -> Unit,
+    onSaveSkip: (SkipReason, String) -> Unit,
+    onClearSkip: () -> Unit,
     onSwitchProfile: (String) -> Unit,
     onEditProfile: (Profile) -> Unit,
     onNewProfile: () -> Unit,
@@ -136,13 +143,15 @@ fun RitmaFitBottomSheetHost(
                 .padding(bottom = 18.dp)
         ) {
             when (sheet) {
-                is ActiveSheet.WeightEditor -> WeightEditorSheetContent(sheet.existing, metrics, onSaveWeight)
+                is ActiveSheet.WeightEditor -> WeightEditorSheetContent(sheet.existing, metrics, onSaveWeight, onDeleteWeight)
                 is ActiveSheet.MealEditor -> MealEditorSheetContent(
-                    sheet.existing, sheet.defaultMealType, metrics, onSaveMeal, onSaveParsedMeals, onDeleteMeal
+                    sheet.existing, sheet.defaultMealType, metrics, settings.favoriteMeals,
+                    onSaveMeal, onSaveParsedMeals, onDeleteMeal, onSaveFavoriteMeal, onDeleteFavoriteMeal
                 )
                 is ActiveSheet.WaistEditor -> WaistEditorSheetContent(sheet.existing, metrics, onSaveWaist, onDeleteWaist)
                 is ActiveSheet.ExerciseDetail -> ExerciseDetailContent(sheet.exercise, metrics, onStartExercise)
-                is ActiveSheet.ManualWorkout -> ManualWorkoutContent(sheet.existing, metrics, onSaveManualWorkout)
+                is ActiveSheet.ManualWorkout -> ManualWorkoutContent(sheet.existing, metrics, onSaveManualWorkout, onDeleteWorkout)
+                ActiveSheet.SkipWorkout -> SkipWorkoutSheetContent(metrics, onSaveSkip, onClearSkip)
                 is ActiveSheet.ProfileManager -> ProfileManagerContent(
                     sheet, metrics, allProfiles, onSwitchProfile, onEditProfile, onNewProfile, onDeleteProfile, onSaveProfile
                 )
@@ -194,7 +203,8 @@ private fun RfTextField(
 private fun WeightEditorSheetContent(
     existing: WeightLog?,
     metrics: DashboardMetrics,
-    onSave: (WeightLog?, Double, String, String, Boolean, Boolean, Boolean, String) -> Unit
+    onSave: (WeightLog?, Double, String, String, Boolean, Boolean, Boolean, String) -> Unit,
+    onDelete: (WeightLog) -> Unit
 ) {
     val wUnit = metrics.profile.weightUnit
     val stepFine = if (wUnit == WeightUnit.LB) 0.1 else 0.05
@@ -265,10 +275,9 @@ private fun WeightEditorSheetContent(
         if (n.isFinite() && n > 10.0) draftKg = UnitFormatter.toKg(n, wUnit)
     }, keyboardType = KeyboardType.Decimal)
     Spacer(Modifier.height(10.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        RfTextField("Tanggal (YYYY-MM-DD)", dateKey, { dateKey = it }, Modifier.weight(1f))
-        RfTextField("Jam (HH:mm)", timeStr, { timeStr = it }, Modifier.weight(0.75f))
-    }
+    DateQuickPickerRow(dateKey = dateKey, todayKey = metrics.todayKey, onDateChange = { dateKey = it })
+    Spacer(Modifier.height(8.dp))
+    RfTextField("Jam (HH:mm)", timeStr, { timeStr = it })
     Spacer(Modifier.height(10.dp))
     EyebrowText("Konteks Cepat (Deteksi Fluktuasi)")
     Spacer(Modifier.height(6.dp))
@@ -291,6 +300,15 @@ private fun WeightEditorSheetContent(
         text = if (existing != null) "Simpan Perubahan" else "Simpan Berat Badan",
         onClick = { onSave(existing, draftKg, dateKey, timeStr, bm, ur, hs, note) }
     )
+    if (existing != null) {
+        Spacer(Modifier.height(8.dp))
+        SecondaryDarkButton(
+            text = "Hapus Log Berat Ini",
+            onClick = { onDelete(existing) },
+            isDanger = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -335,7 +353,8 @@ private fun ExerciseDetailContent(
 private fun ManualWorkoutContent(
     existing: WorkoutSession?,
     metrics: DashboardMetrics,
-    onSave: (WorkoutSession?, String, String, String, Int, Double, Int, Int?, String) -> Unit
+    onSave: (WorkoutSession?, String, String, String, Int, Double, Int, Int?, String) -> Unit,
+    onDelete: (WorkoutSession) -> Unit
 ) {
     val dUnit = metrics.profile.distanceUnit
     var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "Jogging Sore") }
@@ -380,10 +399,9 @@ private fun ManualWorkoutContent(
         RfTextField("Override HR kkal", hrOverride, { hrOverride = it }, Modifier.weight(1f), KeyboardType.Number, "Otomatis")
     }
     Spacer(Modifier.height(8.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        RfTextField("Tanggal", dateKey, { dateKey = it }, Modifier.weight(1f))
-        RfTextField("Catatan", notes, { notes = it }, Modifier.weight(1f))
-    }
+    DateQuickPickerRow(dateKey = dateKey, todayKey = metrics.todayKey, onDateChange = { dateKey = it })
+    Spacer(Modifier.height(8.dp))
+    RfTextField("Catatan (opsional)", notes, { notes = it }, placeholder = "mis. jogging di taman")
     Spacer(Modifier.height(8.dp))
     Text("Berat aktif otomatis: ${UnitFormatter.formatWeight(metrics.latestWeight.weightKg, metrics.profile.weightUnit)}", fontSize = 11.5.sp, color = RfColors.TextMuted)
     Spacer(Modifier.height(12.dp))
@@ -397,6 +415,82 @@ private fun ManualWorkoutContent(
             onSave(existing, title, exId, dateKey, dur, distKm, rpeInt, hrInt, notes)
         }
     )
+    if (existing != null) {
+        Spacer(Modifier.height(8.dp))
+        SecondaryDarkButton(
+            text = "Hapus Sesi Ini",
+            onClick = { onDelete(existing) },
+            isDanger = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SkipWorkoutSheetContent(
+    metrics: DashboardMetrics,
+    onSaveSkip: (SkipReason, String) -> Unit,
+    onClearSkip: () -> Unit
+) {
+    val existing = metrics.todaySkip
+    var selectedReason by remember(existing) { mutableStateOf(existing?.reason ?: SkipReason.BUSY) }
+    var note by remember(existing) { mutableStateOf(existing?.note.orEmpty()) }
+
+    Text(
+        if (existing != null) "Ubah Izin / Istirahat Hari Ini" else "Berhalangan Olahraga Hari Ini?",
+        fontSize = 18.sp,
+        fontWeight = FontWeight.SemiBold
+    )
+    Spacer(Modifier.height(4.dp))
+    Text(
+        "Tidak apa-apa! Catat alasannya supaya Coach bisa menyesuaikan rencana latihan besok secara otomatis dan mematikan pengingat latihan hari ini.",
+        fontSize = 12.5.sp,
+        color = RfColors.TextSecondary,
+        lineHeight = 18.sp
+    )
+    Spacer(Modifier.height(12.dp))
+    EyebrowText("Pilih Alasan")
+    Spacer(Modifier.height(6.dp))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        SkipReason.entries.forEach { reason ->
+            RfChip(
+                label = reason.labelId,
+                selected = selectedReason == reason,
+                accentPurple = true,
+                onClick = { selectedReason = reason }
+            )
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    NoticeBanner(
+        title = "Rencana Coach untuk Besok",
+        subtitle = selectedReason.nextDayHint,
+        isPurple = true
+    )
+    Spacer(Modifier.height(10.dp))
+    RfTextField(
+        label = "Catatan singkat (opsional)",
+        value = note,
+        onValueChange = { note = it },
+        placeholder = "mis. lembur sampai malam, hujan deras…"
+    )
+    Spacer(Modifier.height(14.dp))
+    PrimaryOrangeButton(
+        text = if (existing != null) "Perbarui Izin / Istirahat" else "Simpan Izin / Istirahat Hari Ini",
+        onClick = { onSaveSkip(selectedReason, note) }
+    )
+    if (existing != null) {
+        Spacer(Modifier.height(8.dp))
+        SecondaryDarkButton(
+            text = "Batalkan Skip (Tetap Mau Latihan)",
+            onClick = onClearSkip,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }
 
 @Composable

@@ -20,11 +20,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -160,38 +162,45 @@ fun DailyNutritionCard(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(28.dp)
+                        .minimumInteractiveComponentSize()
+                        .size(32.dp)
                         .clip(CircleShape)
                         .background(Color(0x14FFFFFF))
                         .clickable { onAdjustWater(-250) }
                 ) {
-                    Icon(Icons.Rounded.Remove, "Kurang 250 ml", tint = RfColors.TextSecondary, modifier = Modifier.size(15.dp))
+                    Icon(Icons.Rounded.Remove, "Kurang 250 ml", tint = RfColors.TextSecondary, modifier = Modifier.size(16.dp))
                 }
-                Spacer(Modifier.width(5.dp))
+                Spacer(Modifier.width(4.dp))
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(28.dp)
+                        .minimumInteractiveComponentSize()
+                        .size(32.dp)
                         .clip(CircleShape)
                         .background(Color(0x2860A5FA))
                         .clickable { onAdjustWater(250) }
                 ) {
-                    Icon(Icons.Rounded.Add, "Tambah 250 ml", tint = Color(0xFF93C5FD), modifier = Modifier.size(15.dp))
+                    Icon(Icons.Rounded.Add, "Tambah 250 ml", tint = Color(0xFF93C5FD), modifier = Modifier.size(16.dp))
                 }
             }
 
             // Waist tile
             val lw = metrics.latestWaist
             val pw = metrics.previousWaist
-            val waistDeltaTxt = if (lw != null && pw != null) {
-                val d = lw.waistCm - pw.waistCm
-                val sign = if (d > 0.04) "+" else ""
-                "$sign${String.format(Locale.US, "%.1f", d)} cm"
-            } else "Catat"
+            val waistDeltaTxt = when {
+                metrics.todayWaistLog != null -> "Ketuk utk ubah"
+                lw != null && pw != null -> {
+                    val d = lw.waistCm - pw.waistCm
+                    val sign = if (d > 0.04) "+" else ""
+                    "$sign${String.format(Locale.US, "%.1f", d)} cm"
+                }
+                else -> "Catat"
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .weight(0.95f)
+                    .defaultMinSize(minHeight = 52.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color(0x0BFFFFFF))
                     .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(14.dp))
@@ -210,27 +219,39 @@ fun DailyNutritionCard(
                     Text(
                         waistDeltaTxt,
                         fontSize = 10.sp,
-                        color = if (lw != null && pw != null && lw.waistCm < pw.waistCm) RfColors.Good else RfColors.TextMuted,
+                        color = if (metrics.todayWaistLog != null) Color(0xFFC4B5FD)
+                        else if (lw != null && pw != null && lw.waistCm < pw.waistCm) RfColors.Good
+                        else RfColors.TextMuted,
                         maxLines = 1
                     )
                 }
             }
         }
 
-        // Today's logged meals
+        // Today's logged meals (ketuk langsung untuk edit / hapus)
         if (metrics.todayMeals.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                EyebrowText("Makan Hari Ini (${metrics.todayMeals.size})")
+                Text("Ketuk item untuk ubah", fontSize = 10.5.sp, color = RfColors.TextMuted)
+            }
+            Spacer(Modifier.height(6.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 metrics.todayMeals.forEach { m ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .defaultMinSize(minHeight = 50.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(Color(0x09FFFFFF))
                             .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(12.dp))
                             .clickable { onEditMeal(m) }
-                            .padding(horizontal = 11.dp, vertical = 8.dp)
+                            .padding(start = 11.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -255,15 +276,28 @@ fun DailyNutritionCard(
                             "${m.kcal} kkal",
                             style = tabularStyle(12.5f, FontWeight.SemiBold, RfColors.OrangeBright)
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(6.dp))
                         Icon(
-                            Icons.Rounded.DeleteOutline,
-                            contentDescription = "Hapus",
-                            tint = RfColors.TextMuted,
-                            modifier = Modifier
-                                .size(19.dp)
-                                .clickable { onDeleteMeal(m) }
+                            Icons.Rounded.Edit,
+                            contentDescription = "Ubah makan",
+                            tint = RfColors.TextSecondary,
+                            modifier = Modifier.size(16.dp)
                         )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable { onDeleteMeal(m) }
+                        ) {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = "Hapus makan",
+                                tint = RfColors.TextMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }

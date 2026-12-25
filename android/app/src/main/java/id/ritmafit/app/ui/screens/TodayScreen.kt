@@ -19,22 +19,34 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EventBusy
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Scale
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.ritmafit.app.data.ExerciseCatalog
@@ -47,6 +59,7 @@ import id.ritmafit.app.model.MuscleGroup
 import id.ritmafit.app.model.ReadinessLevel
 import id.ritmafit.app.model.RoutinePreset
 import id.ritmafit.app.model.WorkoutSegment
+import id.ritmafit.app.model.WorkoutSession
 import id.ritmafit.app.ui.DashboardMetrics
 import id.ritmafit.app.ui.components.BodyMapCanvas
 import id.ritmafit.app.ui.components.CoachAssistantCard
@@ -74,6 +87,7 @@ fun TodayScreen(
     metrics: DashboardMetrics,
     hasDemoData: Boolean,
     noiseDetectionEnabled: Boolean,
+    simpleMode: Boolean,
     coachGoal: CoachGoal,
     showCoachReasons: Boolean,
     selectedPresetId: String,
@@ -82,12 +96,16 @@ fun TodayScreen(
     selectedMuscle: MuscleGroup?,
     showFormulaCard: Boolean,
     onClearDemo: () -> Unit,
+    onToggleSimpleMode: () -> Unit,
     onSelectCoachGoal: (CoachGoal) -> Unit,
     onSelectReadiness: (ReadinessLevel) -> Unit,
     onExecuteCoachAction: (RecommendationEngine.CoachAction) -> Unit,
+    onOpenSkipSheet: () -> Unit,
+    onBrowseOtherWorkouts: () -> Unit,
     onOpenExerciseById: (String) -> Unit,
     onToggleCoachReasons: () -> Unit,
     onOpenWeightSheet: () -> Unit,
+    onEditTodayWeight: () -> Unit,
     onOpenMealSheet: () -> Unit,
     onEditMeal: (IntakeLog) -> Unit,
     onDeleteMeal: (IntakeLog) -> Unit,
@@ -95,6 +113,8 @@ fun TodayScreen(
     onAdjustWater: (Int) -> Unit,
     onOpenWaistSheet: () -> Unit,
     onOpenManualWorkout: () -> Unit,
+    onEditWorkout: (WorkoutSession) -> Unit,
+    onDeleteWorkout: (WorkoutSession) -> Unit,
     onSelectPreset: (String) -> Unit,
     onSelectScale: (Double) -> Unit,
     onStartPreset: (RoutinePreset, Double) -> Unit,
@@ -102,6 +122,7 @@ fun TodayScreen(
     onSelectMuscle: (MuscleGroup) -> Unit,
     onFilterMuscleExercises: (MuscleGroup) -> Unit,
     onToggleFormulaCard: () -> Unit,
+    listState: LazyListState = rememberLazyListState(),
     contentPadding: PaddingValues
 ) {
     val profile = metrics.profile
@@ -134,6 +155,7 @@ fun TodayScreen(
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = 14.dp, end = 14.dp,
@@ -175,7 +197,7 @@ fun TodayScreen(
             }
         }
 
-        // Rekomendasi Hari Ini
+        // 1. Coach Pribadimu (Mentor Utama)
         item(key = "coach_assistant") {
             CoachAssistantCard(
                 plan = metrics.dailyGuide,
@@ -185,12 +207,27 @@ fun TodayScreen(
                 onSelectReadiness = onSelectReadiness,
                 onSelectGoal = onSelectCoachGoal,
                 onExecuteAction = onExecuteCoachAction,
+                onOpenSkipSheet = onOpenSkipSheet,
+                onBrowseOtherWorkouts = onBrowseOtherWorkouts,
                 onOpenExercise = onOpenExerciseById,
                 onToggleReasons = onToggleCoachReasons
             )
         }
 
-        // Kalori Harian, Protein, Air Minum & Pinggang
+        // 2. Catatan Hari Ini — semua langsung terlihat & bisa diedit kapan saja
+        item(key = "today_quick_logs") {
+            TodayQuickLogsCard(
+                metrics = metrics,
+                onEditTodayWeight = onEditTodayWeight,
+                onOpenWeightSheet = onOpenWeightSheet,
+                onOpenManualWorkout = onOpenManualWorkout,
+                onEditWorkout = onEditWorkout,
+                onDeleteWorkout = onDeleteWorkout,
+                onOpenSkipSheet = onOpenSkipSheet
+            )
+        }
+
+        // 3. Kalori Harian, Protein, Air Minum & Pinggang
         item(key = "daily_nutrition") {
             DailyNutritionCard(
                 metrics = metrics,
@@ -203,6 +240,48 @@ fun TodayScreen(
             )
         }
 
+        // 4. Tombol Mode Ringkas / Statistik Lanjutan
+        item(key = "advanced_stats_toggle") {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 56.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(RfColors.CardDark)
+                    .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(18.dp))
+                    .clickable(onClick = onToggleSimpleMode)
+                    .padding(horizontal = 15.dp, vertical = 12.dp)
+                    .testTag("toggle_advanced_stats")
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (simpleMode) "Lihat Statistik Lengkap & Peta Otot" else "Sembunyikan Statistik Lanjutan",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = RfColors.TextPrimary
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "EMA-7 ${UnitFormatter.formatWeight(activeWeightKg, wUnit, 1)} • Mingguan $avgPct% • Otot ${metrics.muscleLoad.activeCount}/${metrics.muscleLoad.totalGroups}",
+                        fontSize = 11.5.sp,
+                        color = RfColors.TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    if (simpleMode) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
+                    contentDescription = if (simpleMode) "Buka statistik lengkap" else "Tutup statistik lengkap",
+                    tint = RfColors.OrangeBright,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+
+        if (!simpleMode) {
         // Hero EMA-7 Card
         item(key = "hero_ema") {
             BentoCard(variant = "indigo") {
@@ -594,6 +673,236 @@ fun TodayScreen(
                             "ACWR: ${metrics.acwr.formula} (7h: ${metrics.acwr.acuteLoad7d} • 28h avg: ${metrics.acwr.chronicWeeklyAvg})"
                     )
                 }
+            }
+        }
+        } // end if (!simpleMode)
+    }
+}
+
+@Composable
+private fun TodayQuickLogsCard(
+    metrics: DashboardMetrics,
+    onEditTodayWeight: () -> Unit,
+    onOpenWeightSheet: () -> Unit,
+    onOpenManualWorkout: () -> Unit,
+    onEditWorkout: (WorkoutSession) -> Unit,
+    onDeleteWorkout: (WorkoutSession) -> Unit,
+    onOpenSkipSheet: () -> Unit
+) {
+    val wUnit = metrics.profile.weightUnit
+    val todayW = metrics.todayWeightLog
+    val todayWorkouts = metrics.todayWorkouts
+    val todaySkip = metrics.todaySkip
+
+    BentoCard(variant = "indigo", padding = 15.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                EyebrowText("Catatan Hari Ini")
+                Text(
+                    "Salah input? Ketuk item untuk ubah",
+                    fontSize = 11.5.sp,
+                    color = RfColors.TextMuted
+                )
+            }
+            MetricPill(
+                text = UnitFormatter.formatShortDateId(metrics.todayKey),
+                bgColor = Color(0x16FFFFFF),
+                textColor = RfColors.TextSecondary
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // Baris 1: Berat Badan Hari Ini
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 54.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0x0DFFFFFF))
+                .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(14.dp))
+                .clickable { if (todayW != null) onEditTodayWeight() else onOpenWeightSheet() }
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .testTag("today_weight_row")
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(RfColors.PurpleSoft)
+            ) {
+                Icon(Icons.Rounded.Scale, contentDescription = null, tint = Color(0xFFC4B5FD), modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Berat Badan Hari Ini", fontSize = 11.5.sp, color = RfColors.TextMuted)
+                if (todayW != null) {
+                    Text(
+                        "${UnitFormatter.formatWeight(todayW.weightKg, wUnit)} • jam ${UnitFormatter.toLocalTimeStr(todayW.timestampIso)}",
+                        style = tabularStyle(14f, FontWeight.SemiBold, RfColors.TextPrimary)
+                    )
+                } else {
+                    Text("Belum ditimbang", fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = RfColors.TextSecondary)
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (todayW != null) Color(0x1AFFFFFF) else RfColors.OrangeSoft)
+                    .padding(horizontal = 11.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    if (todayW != null) "Ubah" else "+ Catat",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (todayW != null) RfColors.TextPrimary else RfColors.OrangeBright
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        // Baris 2: Aktivitas / Skip Hari Ini
+        if (todayWorkouts.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                todayWorkouts.forEach { w ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 54.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0x1434D399))
+                            .border(1.dp, Color(0x3634D399), RoundedCornerShape(14.dp))
+                            .clickable { onEditWorkout(w) }
+                            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0x2834D399))
+                        ) {
+                            Icon(Icons.Rounded.FitnessCenter, null, tint = RfColors.Good, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                w.title,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = RfColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "${UnitFormatter.formatDuration(w.durationSec)} • ${w.kcal} kkal",
+                                fontSize = 11.5.sp,
+                                color = RfColors.Good
+                            )
+                        }
+                        Icon(
+                            Icons.Rounded.Edit,
+                            contentDescription = "Edit sesi",
+                            tint = RfColors.TextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable { onDeleteWorkout(w) }
+                        ) {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = "Hapus sesi",
+                                tint = RfColors.TextMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Text(
+                    "+ Catat sesi tambahan",
+                    color = RfColors.OrangeBright,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onOpenManualWorkout)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                )
+            }
+        } else if (todaySkip != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 54.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(RfColors.PurpleSoft)
+                    .border(1.dp, Color(0x557C5CFF), RoundedCornerShape(14.dp))
+                    .clickable(onClick = onOpenSkipSheet)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0x287C5CFF))
+                ) {
+                    Icon(Icons.Rounded.EventBusy, null, tint = Color(0xFFC4B5FD), modifier = Modifier.size(18.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Izin / Istirahat Hari Ini", fontSize = 11.5.sp, color = Color(0xFFC4B5FD))
+                    Text(
+                        todaySkip.reason.labelId + if (todaySkip.note.isNotBlank()) " • ${todaySkip.note}" else "",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = RfColors.TextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0x22FFFFFF))
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text("Ubah", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SecondaryDarkButton(
+                    text = "+ Log Latihan",
+                    onClick = onOpenManualWorkout,
+                    modifier = Modifier.weight(1f)
+                )
+                SecondaryDarkButton(
+                    text = "Skip / Istirahat",
+                    onClick = onOpenSkipSheet,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }

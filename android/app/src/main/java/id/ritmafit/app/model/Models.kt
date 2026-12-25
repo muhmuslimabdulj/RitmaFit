@@ -17,8 +17,7 @@ enum class DistanceUnit(val label: String) {
 @Serializable
 enum class Sex(val labelId: String) {
     MALE("Pria"),
-    FEMALE("Wanita"),
-    OTHER("Lainnya")
+    FEMALE("Wanita")
 }
 
 @Serializable
@@ -196,6 +195,31 @@ enum class ReadinessLevel(val labelId: String) {
 }
 
 @Serializable
+enum class SkipReason(val labelId: String, val shortTag: String, val nextDayHint: String) {
+    BUSY("Sibuk / Jadwal Padat", "Sibuk", "Besok Coach siapkan sesi super ringkas 8–10 menit supaya gampang mulai lagi."),
+    TIRED("Badan Lelah / Kurang Tidur", "Lelah", "Istirahat yang cukup malam ini. Besok Coach turunkan tempo ke peregangan / latihan ringan."),
+    SICK("Kurang Enak Badan", "Pemulihan", "Fokus pulih dulu ya. Besok Coach hanya sarankan peregangan lembut bila badan sudah enak."),
+    TRAVEL_WEATHER("Perjalanan / Cuaca", "Fleksibel", "Besok Coach pilih latihan indoor tanpa alat supaya tidak tergantung cuaca atau lokasi."),
+    PLANNED_REST("Hari Istirahat Terjadwal", "Istirahat", "Otot berkembang saat istirahat. Besok tubuhmu siap untuk latihan utama dengan tenaga segar!")
+}
+
+@Serializable
+data class DaySkipLog(
+    val profileId: String,
+    val dateKey: String,
+    val reason: SkipReason,
+    val note: String = ""
+)
+
+@Serializable
+data class SavedMealTemplate(
+    val id: String,
+    val label: String,
+    val kcal: Int,
+    val proteinG: Double? = null
+)
+
+@Serializable
 data class AppSettings(
     val soundEnabled: Boolean = true,
     val adaptiveTdeeEnabled: Boolean = true,
@@ -217,7 +241,11 @@ data class AppSettings(
     val notifWeeklyEnabled: Boolean = true,
     val notifWeeklyHour: Int = 19,
     val notifWeeklyMin: Int = 30,
-    val defaultDeficitKcal: Int = 400
+    val defaultDeficitKcal: Int = 400,
+    val onboardingCompleted: Boolean = false,
+    val simpleMode: Boolean = true,
+    val skipLogs: List<DaySkipLog> = emptyList(),
+    val favoriteMeals: List<SavedMealTemplate> = emptyList()
 )
 
 @Serializable

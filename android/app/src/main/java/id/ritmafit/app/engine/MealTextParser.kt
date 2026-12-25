@@ -18,6 +18,32 @@ object MealTextParser {
         val proteinG: Double? = null
     )
 
+    data class QuickMealItem(
+        val label: String,
+        val kcal: Int,
+        val proteinG: Double
+    )
+
+    /** Pilihan cepat menu harian Indonesia (100% opsional — bisa dipakai, diubah, atau diketik manual saja). */
+    val QUICK_MEALS_ID: List<QuickMealItem> = listOf(
+        QuickMealItem("Nasi Putih (1 piring)", 205, 4.0),
+        QuickMealItem("Telur Rebus / Dadar", 95, 7.0),
+        QuickMealItem("Dada Ayam Panggang", 165, 31.0),
+        QuickMealItem("Ayam Goreng (1 ptg)", 260, 22.0),
+        QuickMealItem("Tempe Goreng (2 ptg)", 140, 10.0),
+        QuickMealItem("Tahu Kukus / Goreng (2)", 110, 9.0),
+        QuickMealItem("Nasi Goreng", 480, 14.0),
+        QuickMealItem("Bubur Ayam", 370, 15.0),
+        QuickMealItem("Gado-gado / Pecel", 340, 14.0),
+        QuickMealItem("Soto / Bakso", 350, 18.0),
+        QuickMealItem("Mie Instan", 380, 8.0),
+        QuickMealItem("Oatmeal (1 mangkuk)", 180, 6.0),
+        QuickMealItem("Roti Tawar + Selai", 210, 6.0),
+        QuickMealItem("Pisang (1 buah)", 105, 1.0),
+        QuickMealItem("Susu / Yogurt (1 gls)", 140, 8.0),
+        QuickMealItem("Kopi Susu Gula Aren", 190, 3.0)
+    )
+
     private val TOTAL_PREFIX = Regex(
         """^\s*(?:total|jumlah|subtotal|estimasi\s+total|grand\s+total|ringkasan)\b""",
         RegexOption.IGNORE_CASE

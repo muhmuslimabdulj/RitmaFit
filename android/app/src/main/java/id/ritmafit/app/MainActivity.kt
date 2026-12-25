@@ -30,9 +30,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Home
@@ -45,6 +47,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,6 +71,7 @@ import id.ritmafit.app.ui.AppTab
 import id.ritmafit.app.ui.MainViewModel
 import id.ritmafit.app.ui.screens.GuidedPlayerOverlay
 import id.ritmafit.app.ui.screens.HistoryExportScreen
+import id.ritmafit.app.ui.screens.OnboardingOverlay
 import id.ritmafit.app.ui.screens.RitmaFitBottomSheetHost
 import id.ritmafit.app.ui.screens.TodayScreen
 import id.ritmafit.app.ui.screens.TrainScreen
@@ -236,6 +240,12 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                LaunchedEffect(Unit) {
+                    viewModel.requestEnableNotifications.collect {
+                        handleToggleNotifications(true)
+                    }
+                }
+
                 val metrics = ui.metrics
                 val snapshot = ui.snapshot
                 if (ui.loading || metrics == null || snapshot == null) {
@@ -254,11 +264,9 @@ class MainActivity : ComponentActivity() {
                     return@RitmaFitTheme
                 }
 
-                val snapshotText = remember(
-                    ui.snapshotRange,
-                    ui.snapshotIncludeNotes,
-                    metrics
-                ) { viewModel.buildSnapshotText() }
+                val todayListState = rememberLazyListState()
+                val trainListState = rememberLazyListState()
+                val historyListState = rememberLazyListState()
 
                 Box(Modifier.fillMaxSize().background(RfColors.BgRoot)) {
                     Scaffold(
@@ -269,6 +277,7 @@ class MainActivity : ComponentActivity() {
                         topBar = {
                             RitmaTopBar(
                                 profileName = metrics.profile.name,
+                                onOpenGuide = viewModel::openGuideOverlay,
                                 onOpenProfiles = { viewModel.openSheet(ActiveSheet.ProfileManager()) },
                                 onOpenSettings = { viewModel.openSheet(ActiveSheet.Settings) }
                             )
@@ -285,6 +294,7 @@ class MainActivity : ComponentActivity() {
                                 metrics = metrics,
                                 hasDemoData = snapshot.hasDemoData,
                                 noiseDetectionEnabled = snapshot.settings.noiseDetectionEnabled,
+                                simpleMode = snapshot.settings.simpleMode,
                                 coachGoal = snapshot.settings.coachGoal,
                                 showCoachReasons = ui.showCoachReasons,
                                 selectedPresetId = ui.selectedPresetId,
@@ -293,19 +303,25 @@ class MainActivity : ComponentActivity() {
                                 selectedMuscle = ui.selectedMuscle,
                                 showFormulaCard = ui.showFormulaCard,
                                 onClearDemo = viewModel::clearDemoData,
+                                onToggleSimpleMode = viewModel::toggleSimpleMode,
                                 onSelectCoachGoal = viewModel::setCoachGoal,
                                 onSelectReadiness = viewModel::setTodayReadiness,
                                 onExecuteCoachAction = viewModel::executeCoachAction,
+                                onOpenSkipSheet = { viewModel.openSheet(ActiveSheet.SkipWorkout) },
+                                onBrowseOtherWorkouts = viewModel::openTrainPresets,
                                 onOpenExerciseById = viewModel::openExerciseById,
                                 onToggleCoachReasons = viewModel::toggleCoachReasons,
                                 onOpenWeightSheet = { viewModel.openSheet(ActiveSheet.WeightEditor()) },
+                                onEditTodayWeight = { viewModel.openSheet(ActiveSheet.WeightEditor(metrics.todayWeightLog)) },
                                 onOpenMealSheet = { viewModel.openSheet(ActiveSheet.MealEditor()) },
                                 onEditMeal = { viewModel.openSheet(ActiveSheet.MealEditor(it)) },
                                 onDeleteMeal = viewModel::deleteMeal,
                                 onCopyYesterdayMeals = viewModel::copyYesterdayMeals,
                                 onAdjustWater = viewModel::adjustWater,
-                                onOpenWaistSheet = { viewModel.openSheet(ActiveSheet.WaistEditor()) },
+                                onOpenWaistSheet = { viewModel.openSheet(ActiveSheet.WaistEditor(metrics.todayWaistLog)) },
                                 onOpenManualWorkout = { viewModel.openSheet(ActiveSheet.ManualWorkout()) },
+                                onEditWorkout = { viewModel.openSheet(ActiveSheet.ManualWorkout(it)) },
+                                onDeleteWorkout = viewModel::deleteWorkout,
                                 onSelectPreset = viewModel::selectPreset,
                                 onSelectScale = viewModel::selectScale,
                                 onStartPreset = viewModel::startPreset,
@@ -313,6 +329,7 @@ class MainActivity : ComponentActivity() {
                                 onSelectMuscle = viewModel::selectMuscle,
                                 onFilterMuscleExercises = viewModel::jumpToMuscleExercises,
                                 onToggleFormulaCard = viewModel::toggleFormulaCard,
+                                listState = todayListState,
                                 contentPadding = innerPadding
                             )
                             AppTab.TRAIN -> TrainScreen(
@@ -329,6 +346,7 @@ class MainActivity : ComponentActivity() {
                                 onStartPreset = { viewModel.startPreset(it, 1.0) },
                                 onUpdateSchedule = viewModel::updateScheduleDay,
                                 onOpenManualWorkout = { viewModel.openSheet(ActiveSheet.ManualWorkout()) },
+                                listState = trainListState,
                                 contentPadding = innerPadding
                             )
                             AppTab.HISTORY -> HistoryExportScreen(
@@ -340,7 +358,7 @@ class MainActivity : ComponentActivity() {
                                 sessionFilter = ui.sessionFilter,
                                 snapshotRange = ui.snapshotRange,
                                 snapshotIncludeNotes = ui.snapshotIncludeNotes,
-                                snapshotText = snapshotText,
+                                buildSnapshotText = viewModel::buildSnapshotText,
                                 onSelectSubView = viewModel::setHistorySubView,
                                 onSelectRangeDays = viewModel::setHistoryRangeDays,
                                 onToggleSma = viewModel::toggleSmaLine,
@@ -358,6 +376,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenManualWorkout = { viewModel.openSheet(ActiveSheet.ManualWorkout()) },
                                 onEditWorkout = { viewModel.openSheet(ActiveSheet.ManualWorkout(it)) },
                                 onDeleteWorkout = viewModel::deleteWorkout,
+                                onDeleteSkipLog = viewModel::deleteSkipLog,
                                 onImportGpx = { launchImport("gpx") },
                                 onImportTcx = { launchImport("tcx") },
                                 onImportJson = { launchImport("json") },
@@ -390,6 +409,7 @@ class MainActivity : ComponentActivity() {
                                 onShareWorkoutTcx = { w ->
                                     shareViaFileProvider("ritmafit_${w.dateKey}_${w.id}.tcx", GpxTcxCodec.generateTcx(w), "application/vnd.garmin.tcx+xml")
                                 },
+                                listState = historyListState,
                                 contentPadding = innerPadding
                             )
                         }
@@ -405,13 +425,19 @@ class MainActivity : ComponentActivity() {
                             settings = snapshot.settings,
                             onDismiss = { viewModel.openSheet(null) },
                             onSaveWeight = viewModel::saveWeight,
+                            onDeleteWeight = viewModel::deleteWeight,
                             onSaveMeal = viewModel::saveMeal,
                             onSaveParsedMeals = viewModel::saveParsedMeals,
                             onDeleteMeal = viewModel::deleteMeal,
+                            onSaveFavoriteMeal = viewModel::saveFavoriteMeal,
+                            onDeleteFavoriteMeal = viewModel::deleteFavoriteMeal,
                             onSaveWaist = viewModel::saveWaist,
                             onDeleteWaist = viewModel::deleteWaist,
                             onStartExercise = viewModel::startSingleExercise,
                             onSaveManualWorkout = viewModel::saveManualWorkout,
+                            onDeleteWorkout = viewModel::deleteWorkout,
+                            onSaveSkip = viewModel::saveTodaySkip,
+                            onClearSkip = viewModel::clearTodaySkip,
                             onSwitchProfile = viewModel::switchProfile,
                             onEditProfile = { viewModel.openSheet(ActiveSheet.ProfileManager(editing = it)) },
                             onNewProfile = { viewModel.openSheet(ActiveSheet.ProfileManager(creatingNew = true)) },
@@ -430,20 +456,30 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    // Full-screen Guided Session Player
-                    val player = ui.player
-                    if (player != null) {
-                        GuidedPlayerOverlay(
-                            player = player,
-                            soundEnabled = snapshot.settings.soundEnabled,
-                            onTogglePause = viewModel::togglePlayerPause,
-                            onPrev = { viewModel.advanceSegment(-1) },
-                            onNext = { viewModel.advanceSegment(1) },
-                            onToggleSound = { viewModel.updateSettings { it.copy(soundEnabled = !it.soundEnabled) } },
-                            onFinish = { viewModel.finishPlayer(discard = false) },
-                            onClose = viewModel::closePlayerWithGuard
+                    // Panduan Interaktif Pemula (muncul pertama kali atau dari tombol '?')
+                    val showOnboarding = !snapshot.settings.onboardingCompleted || ui.showGuideOverlay
+                    if (showOnboarding) {
+                        OnboardingOverlay(
+                            profile = metrics.profile,
+                            currentWeightKg = metrics.latestWeight.weightKg,
+                            coachGoal = snapshot.settings.coachGoal,
+                            hasDemoData = snapshot.hasDemoData,
+                            notifEnabled = snapshot.settings.notifEnabled,
+                            isReplayGuide = snapshot.settings.onboardingCompleted,
+                            onToggleNotifications = ::handleToggleNotifications,
+                            onComplete = viewModel::completeOnboarding,
+                            onSkip = {
+                                if (snapshot.settings.onboardingCompleted) viewModel.dismissGuideOverlay()
+                                else viewModel.skipOnboarding()
+                            }
                         )
                     }
+
+                    // Full-screen Guided Session Player (isolated state collection so 1s ticks don't recompose main UI)
+                    GuidedPlayerHost(
+                        viewModel = viewModel,
+                        soundEnabled = snapshot.settings.soundEnabled
+                    )
                 }
             }
         }
@@ -451,8 +487,29 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
+private fun GuidedPlayerHost(
+    viewModel: MainViewModel,
+    soundEnabled: Boolean
+) {
+    val player by viewModel.playerState.collectAsStateWithLifecycle()
+    if (player != null) {
+        GuidedPlayerOverlay(
+            player = player!!,
+            soundEnabled = soundEnabled,
+            onTogglePause = viewModel::togglePlayerPause,
+            onPrev = { viewModel.advanceSegment(-1) },
+            onNext = { viewModel.advanceSegment(1) },
+            onToggleSound = { viewModel.updateSettings { it.copy(soundEnabled = !it.soundEnabled) } },
+            onFinish = { viewModel.finishPlayer(discard = false) },
+            onClose = viewModel::closePlayerWithGuard
+        )
+    }
+}
+
+@Composable
 private fun RitmaTopBar(
     profileName: String,
+    onOpenGuide: () -> Unit,
     onOpenProfiles: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -461,7 +518,7 @@ private fun RitmaTopBar(
             .fillMaxWidth()
             .background(RfColors.BgRoot)
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -470,8 +527,8 @@ private fun RitmaTopBar(
             contentDescription = "RitmaFit",
             modifier = Modifier.size(40.dp)
         )
-        Spacer(Modifier.width(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.width(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -491,12 +548,30 @@ private fun RitmaTopBar(
                     color = RfColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 140.dp)
+                    modifier = Modifier.widthIn(max = 115.dp)
                 )
             }
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(RfColors.CardDark)
+                    .border(1.dp, RfColors.BorderSubtle, CircleShape)
+                    .clickable(onClick = onOpenGuide)
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.HelpOutline,
+                    contentDescription = "Panduan Cara Pakai",
+                    tint = RfColors.VioletText,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .size(40.dp)
                     .clip(CircleShape)
                     .background(RfColors.CardDark)

@@ -1,7 +1,6 @@
 package id.ritmafit.app.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,15 +30,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -52,6 +54,10 @@ import id.ritmafit.app.ui.theme.PrimaryOrangeButton
 import id.ritmafit.app.ui.theme.RfColors
 import id.ritmafit.app.ui.theme.SecondaryDarkButton
 import id.ritmafit.app.ui.theme.tabularStyle
+
+private val WorkGlowBrush = Brush.verticalGradient(listOf(Color(0x28FF6A1A), RfColors.BgRoot, RfColors.BgRoot))
+private val RestGlowBrush = Brush.verticalGradient(listOf(Color(0x287C5CFF), RfColors.BgRoot, RfColors.BgRoot))
+private val PrepGlowBrush = Brush.verticalGradient(listOf(Color(0x2634D399), RfColors.BgRoot, RfColors.BgRoot))
 
 @Composable
 fun GuidedPlayerOverlay(
@@ -66,22 +72,31 @@ fun GuidedPlayerOverlay(
 ) {
     BackHandler { onClose() }
 
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val prev = view.keepScreenOn
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = prev }
+    }
+
     val seg = player.current
     val ratio = (player.remainingSec.toFloat() / seg.durationSec.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
     val ringColor = when (seg.phase) {
+        "prep" -> RfColors.Good
         "work" -> RfColors.Orange
         "switch" -> RfColors.Warn
         else -> RfColors.Purple
     }
-    val glowTop = when (seg.phase) {
-        "work" -> Color(0x28FF6A1A)
-        else -> Color(0x287C5CFF)
+    val bgBrush = when (seg.phase) {
+        "prep" -> PrepGlowBrush
+        "work" -> WorkGlowBrush
+        else -> RestGlowBrush
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(glowTop, RfColors.BgRoot, RfColors.BgRoot)))
+            .background(bgBrush)
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 18.dp, vertical = 12.dp),
@@ -127,12 +142,23 @@ fun GuidedPlayerOverlay(
 
         MetricPill(
             text = when (seg.phase) {
+                "prep" -> "BERSIAP • AMBIL POSISI"
                 "work" -> seg.sideLabel?.let { "KERJA • $it" } ?: "KERJA"
                 "switch" -> "GANTI SISI"
                 else -> "ISTIRAHAT"
             },
-            bgColor = if (seg.phase == "rest") RfColors.PurpleSoft else if (seg.phase == "switch") RfColors.WarnSoft else RfColors.OrangeSoft,
-            textColor = if (seg.phase == "rest") RfColors.VioletText else if (seg.phase == "switch") RfColors.Warn else RfColors.OrangeBright
+            bgColor = when (seg.phase) {
+                "prep" -> RfColors.GoodSoft
+                "rest" -> RfColors.PurpleSoft
+                "switch" -> RfColors.WarnSoft
+                else -> RfColors.OrangeSoft
+            },
+            textColor = when (seg.phase) {
+                "prep" -> RfColors.Good
+                "rest" -> RfColors.VioletText
+                "switch" -> RfColors.Warn
+                else -> RfColors.OrangeBright
+            }
         )
 
         Spacer(Modifier.height(14.dp))
@@ -144,19 +170,22 @@ fun GuidedPlayerOverlay(
         Spacer(Modifier.height(16.dp))
         // Clean countdown ring strictly separated below the pose visual
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(182.dp)) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val stroke = 11.dp.toPx()
-                val inset = stroke / 2f
-                val arcSize = Size(size.width - stroke, size.height - stroke)
-                drawArc(
-                    Color(0x16FFFFFF), 0f, 360f, false,
-                    Offset(inset, inset), arcSize, style = Stroke(stroke)
-                )
-                drawArc(
-                    ringColor, -90f, ratio * 360f, false,
-                    Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round)
-                )
-            }
+            Spacer(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val stroke = 11.dp.toPx()
+                        val inset = stroke / 2f
+                        val tl = Offset(inset, inset)
+                        val arcSize = Size(size.width - stroke, size.height - stroke)
+                        val trackStroke = Stroke(stroke)
+                        val activeStroke = Stroke(stroke, cap = StrokeCap.Round)
+                        onDrawBehind {
+                            drawArc(Color(0x16FFFFFF), 0f, 360f, false, tl, arcSize, style = trackStroke)
+                            drawArc(ringColor, -90f, ratio * 360f, false, tl, arcSize, style = activeStroke)
+                        }
+                    }
+            )
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = UnitFormatter.formatClock(player.remainingSec),

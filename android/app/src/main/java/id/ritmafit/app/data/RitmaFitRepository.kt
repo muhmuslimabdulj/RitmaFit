@@ -11,13 +11,16 @@ import id.ritmafit.app.model.WaterLog
 import id.ritmafit.app.model.WeeklySchedule
 import id.ritmafit.app.model.WeightLog
 import id.ritmafit.app.model.WorkoutSession
+import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 
+@Immutable
 data class LocalDatabaseSnapshot(
     val activeProfileId: String,
     val hasDemoData: Boolean,
@@ -75,7 +78,7 @@ class RitmaFitRepository(private val dao: RitmaFitDao) {
             waterLogs = water,
             waistLogs = waist
         )
-    }.flowOn(Dispatchers.IO)
+    }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     suspend fun getSnapshotOnce(): LocalDatabaseSnapshot? = withContext(Dispatchers.IO) {
         val meta = dao.getMeta() ?: return@withContext null

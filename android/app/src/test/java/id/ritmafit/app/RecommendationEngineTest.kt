@@ -7,9 +7,11 @@ import id.ritmafit.app.engine.TdeeAdaptiveEngine
 import id.ritmafit.app.engine.UnitFormatter
 import id.ritmafit.app.engine.WeightTrendEngine
 import id.ritmafit.app.model.CoachGoal
+import id.ritmafit.app.model.DaySkipLog
 import id.ritmafit.app.model.MuscleGroup
 import id.ritmafit.app.model.Profile
 import id.ritmafit.app.model.ReadinessLevel
+import id.ritmafit.app.model.SkipReason
 import id.ritmafit.app.model.WeeklySchedule
 import id.ritmafit.app.model.WeightLog
 import id.ritmafit.app.model.WorkoutSegment
@@ -141,5 +143,77 @@ class RecommendationEngineTest {
         )
         assertEquals(RecommendationEngine.CoachMode.QUICK_TIME, plan.mode)
         assertTrue(plan.primaryAction.estimatedMinutes <= 10)
+    }
+
+    @Test
+    fun skippedTodayEntersRestModeAndAdaptsTomorrowPreview() {
+        val w = WeightLog("wt", "p1", today, "${today}T06:30:00Z", 72.0)
+        val skip = DaySkipLog(profileId = "p1", dateKey = today, reason = SkipReason.BUSY, note = "Lembur")
+        val trend = WeightTrendEngine.analyze(listOf(w))
+        val tdee = TdeeAdaptiveEngine.calculate(baseProfile, trend.points, emptyList(), emptyList())
+        val acwr = LoadAndPlateauEngine.calculateAcwr(emptyList(), today)
+        val plateau = LoadAndPlateauEngine.detectPlateau(trend.points, 70.0, 65.0)
+        val load = LoadAndPlateauEngine.calculateMuscleLoad7d(emptyList(), ExerciseCatalog.exercises, today)
+
+        val plan = RecommendationEngine.buildDailyGuide(
+            profile = baseProfile, weightLogs = listOf(w), workouts = emptyList(),
+            trend = trend, tdee = tdee, acwr = acwr, plateau = plateau, muscleLoad = load,
+            schedule = sched, todayKey = today,
+            weekWeightDaysCount = 1, weekSessionsCount = 0, weekDistanceKm = 0.0,
+            todayIntakeKcal = 0, todayMealsCount = 0, calorieTargetKcal = 1800,
+            todayWaterMl = 500, waterGoalMl = 2000,
+            skipLogs = listOf(skip), notifEnabled = false
+        )
+
+        assertEquals(RecommendationEngine.CoachMode.SKIPPED_TODAY, plan.mode)
+        assertEquals(skip, plan.todaySkip)
+        assertEquals(4, plan.todayChecklist.size)
+        // Step 1 (weight) and Step 2 (skipped workout) are done, Step 1 remains editable
+        assertTrue(plan.todayChecklist[0].done)
+        assertEquals(RecommendationEngine.ActionType.EDIT_WEIGHT, plan.todayChecklist[0].action?.type)
+        assertTrue(plan.todayChecklist[1].done)
+        // Step 3 (meals) and Step 4 (water) are not yet done
+        assertFalse(plan.todayChecklist[2].done)
+        assertFalse(plan.todayChecklist[3].done)
+        // Tomorrow preview reflects SkipReason.BUSY hint
+        assertEquals(SkipReason.BUSY.nextDayHint, plan.tomorrowPreview)
+    }
+
+    @Test
+    fun yesterdaySkipTriggersDynamicComebackPlan() {
+        val yesterday = UnitFormatter.addDays(today, -1)
+        val w = WeightLog("wt", "p1", today, "${today}T06:30:00Z", 72.0)
+        val prevWorkout = WorkoutSession(
+            id = "s1", profileId = "p1", dateKey = UnitFormatter.addDays(today, -3),
+            timestampIso = "${today}T06:30:00Z", title = "Quick", type = "workout", category = "kardio",
+            durationSec = 600, kcal = 90, avgMet = 7.0, weightKgUsed = 72.0, rpe = 5
+        )
+        val trend = WeightTrendEngine.analyze(listOf(w))
+        val tdee = TdeeAdaptiveEngine.calculate(baseProfile, trend.points, listOf(prevWorkout), emptyList())
+        val acwr = LoadAndPlateauEngine.calculateAcwr(listOf(prevWorkout), today)
+        val plateau = LoadAndPlateauEngine.detectPlateau(trend.points, 70.0, 65.0)
+        val load = LoadAndPlateauEngine.calculateMuscleLoad7d(listOf(prevWorkout), ExerciseCatalog.exercises, today)
+
+        val sickSkip = DaySkipLog(profileId = "p1", dateKey = yesterday, reason = SkipReason.SICK)
+        val sickPlan = RecommendationEngine.buildDailyGuide(
+            profile = baseProfile, weightLogs = listOf(w), workouts = listOf(prevWorkout),
+            trend = trend, tdee = tdee, acwr = acwr, plateau = plateau, muscleLoad = load,
+            schedule = sched, todayKey = today,
+            weekWeightDaysCount = 1, weekSessionsCount = 1, weekDistanceKm = 0.0,
+            skipLogs = listOf(sickSkip)
+        )
+        assertEquals(RecommendationEngine.CoachMode.COMEBACK_AFTER_SKIP, sickPlan.mode)
+        assertEquals("preset-mobility-10", sickPlan.primaryAction.presetId)
+
+        val busySkip = DaySkipLog(profileId = "p1", dateKey = yesterday, reason = SkipReason.BUSY)
+        val busyPlan = RecommendationEngine.buildDailyGuide(
+            profile = baseProfile, weightLogs = listOf(w), workouts = listOf(prevWorkout),
+            trend = trend, tdee = tdee, acwr = acwr, plateau = plateau, muscleLoad = load,
+            schedule = sched, todayKey = today,
+            weekWeightDaysCount = 1, weekSessionsCount = 1, weekDistanceKm = 0.0,
+            skipLogs = listOf(busySkip)
+        )
+        assertEquals(RecommendationEngine.CoachMode.COMEBACK_AFTER_SKIP, busyPlan.mode)
+        assertEquals("preset-quick-10", busyPlan.primaryAction.presetId)
     }
 }

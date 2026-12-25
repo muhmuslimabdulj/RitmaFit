@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -41,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.ritmafit.app.engine.SnapshotRange
 import id.ritmafit.app.engine.UnitFormatter
+import id.ritmafit.app.model.DaySkipLog
 import id.ritmafit.app.model.IntakeLog
 import id.ritmafit.app.model.WeightLog
 import id.ritmafit.app.model.WorkoutSession
@@ -68,7 +71,7 @@ fun HistoryExportScreen(
     sessionFilter: String,
     snapshotRange: SnapshotRange,
     snapshotIncludeNotes: Boolean,
-    snapshotText: String,
+    buildSnapshotText: () -> String,
     onSelectSubView: (Int) -> Unit,
     onSelectRangeDays: (Int) -> Unit,
     onToggleSma: () -> Unit,
@@ -86,6 +89,7 @@ fun HistoryExportScreen(
     onOpenManualWorkout: () -> Unit,
     onEditWorkout: (WorkoutSession) -> Unit,
     onDeleteWorkout: (WorkoutSession) -> Unit,
+    onDeleteSkipLog: (DaySkipLog) -> Unit,
     onImportGpx: () -> Unit,
     onImportTcx: () -> Unit,
     onImportJson: () -> Unit,
@@ -97,13 +101,37 @@ fun HistoryExportScreen(
     onExportJsonBackup: () -> Unit,
     onShareWorkoutGpx: (WorkoutSession) -> Unit,
     onShareWorkoutTcx: (WorkoutSession) -> Unit,
+    listState: LazyListState = rememberLazyListState(),
     contentPadding: PaddingValues
 ) {
     val wUnit = metrics.profile.weightUnit
     val dUnit = metrics.profile.distanceUnit
     val clipboard = LocalClipboardManager.current
 
+    val filteredSessions = remember(metrics.workouts, sessionFilter) {
+        metrics.workouts.filter {
+            sessionFilter == "semua" || it.category == sessionFilter || (sessionFilter == "run" && it.type == "run")
+        }
+    }
+    val noiseMap = remember(metrics.trend.points) {
+        metrics.trend.points.associate { it.dateKey to it.noise }
+    }
+    val sortedW = remember(metrics.weightLogs) {
+        metrics.weightLogs.sortedWith(compareByDescending<WeightLog> { it.dateKey }.thenByDescending { it.timestampIso })
+    }
+    val mealsByDayList = remember(metrics.intakeLogs) {
+        metrics.intakeLogs
+            .groupBy { it.dateKey }
+            .entries
+            .sortedByDescending { it.key }
+            .map { (dk, list) -> dk to list.sortedBy { it.mealType.ordinal } }
+    }
+    val waterByDay = remember(metrics.waterLogs) {
+        metrics.waterLogs.associateBy { it.dateKey }
+    }
+
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = 14.dp, end = 14.dp,
@@ -199,8 +227,47 @@ fun HistoryExportScreen(
                         RfChip("+ Catat Baru", true, accentPurple = true, onClick = onOpenManualWorkout)
                     }
                 }
-                val filteredSessions = metrics.workouts.filter {
-                    sessionFilter == "semua" || it.category == sessionFilter || (sessionFilter == "run" && it.type == "run")
+                if (metrics.profileSkipLogs.isNotEmpty()) {
+                    item(key = "skip_history") {
+                        BentoCard(variant = "indigo", padding = 13.dp) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                EyebrowText("Catatan Izin / Istirahat (${metrics.profileSkipLogs.size})")
+                                MetricPill("Evaluasi Coach", RfColors.PurpleSoft, Color(0xFFC4B5FD))
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                metrics.profileSkipLogs.take(10).forEach { sk ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color(0x0DFFFFFF))
+                                            .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(12.dp))
+                                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                "${UnitFormatter.formatShortDateId(sk.dateKey)} • ${sk.reason.labelId}",
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = RfColors.TextPrimary
+                                            )
+                                            if (sk.note.isNotBlank()) {
+                                                Text(sk.note, fontSize = 11.5.sp, color = RfColors.TextMuted)
+                                            }
+                                        }
+                                        Spacer(Modifier.width(6.dp))
+                                        MiniActionChip("Hapus", danger = true) { onDeleteSkipLog(sk) }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 if (filteredSessions.isEmpty()) {
                     item(key = "no_sess") {
@@ -255,8 +322,6 @@ fun HistoryExportScreen(
                 item(key = "add_weight") {
                     PrimaryOrangeButton(text = "+ Catat Berat Badan Baru", onClick = onOpenWeightSheet)
                 }
-                val noiseMap = metrics.trend.points.associate { it.dateKey to it.noise }
-                val sortedW = metrics.weightLogs.sortedWith(compareByDescending<WeightLog> { it.dateKey }.thenByDescending { it.timestampIso })
                 if (sortedW.isEmpty()) {
                     item(key = "no_w") {
                         BentoCard {
@@ -297,9 +362,7 @@ fun HistoryExportScreen(
                 item(key = "add_meal") {
                     PrimaryOrangeButton(text = "+ Catat Makan Baru", onClick = onOpenMealSheet)
                 }
-                val mealsByDay = metrics.intakeLogs.groupBy { it.dateKey }.toSortedMap(compareByDescending { it })
-                val waterByDay = metrics.waterLogs.associateBy { it.dateKey }
-                if (mealsByDay.isEmpty() && metrics.waterLogs.isEmpty()) {
+                if (mealsByDayList.isEmpty() && metrics.waterLogs.isEmpty()) {
                     item(key = "no_meals") {
                         BentoCard {
                             Text("Belum ada catatan makan", fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
@@ -307,26 +370,25 @@ fun HistoryExportScreen(
                         }
                     }
                 } else {
-                    mealsByDay.forEach { (dk, list) ->
-                        item(key = "meal_day_$dk") {
-                            val totalKcal = list.sumOf { it.kcal }
-                            val totalP = list.mapNotNull { it.proteinG }.sum()
-                            val waterMl = waterByDay[dk]?.amountMl ?: 0
-                            BentoCard(padding = 13.dp) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(UnitFormatter.formatShortDateId(dk), fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = RfColors.TextPrimary)
-                                    Text("$totalKcal kkal", style = tabularStyle(14f, FontWeight.SemiBold, RfColors.OrangeBright))
+                    items(mealsByDayList, key = { "meal_day_${it.first}" }) { (dk, list) ->
+                        val totalKcal = remember(list) { list.sumOf { it.kcal } }
+                        val totalP = remember(list) { list.mapNotNull { it.proteinG }.sum() }
+                        val waterMl = waterByDay[dk]?.amountMl ?: 0
+                        BentoCard(padding = 13.dp) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(UnitFormatter.formatShortDateId(dk), fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = RfColors.TextPrimary)
+                                Text("$totalKcal kkal", style = tabularStyle(14f, FontWeight.SemiBold, RfColors.OrangeBright))
+                            }
+                            if (totalP > 0.0 || waterMl > 0) {
+                                Spacer(Modifier.height(4.dp))
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    if (totalP > 0.0) MetricPill("Protein ${totalP.roundToInt()} g", RfColors.PurpleSoft, Color(0xFFC4B5FD))
+                                    if (waterMl > 0) MetricPill("Air $waterMl ml", Color(0x2260A5FA), Color(0xFF93C5FD))
                                 }
-                                if (totalP > 0.0 || waterMl > 0) {
-                                    Spacer(Modifier.height(4.dp))
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        if (totalP > 0.0) MetricPill("Protein ${totalP.roundToInt()} g", RfColors.PurpleSoft, Color(0xFFC4B5FD))
-                                        if (waterMl > 0) MetricPill("Air $waterMl ml", Color(0x2260A5FA), Color(0xFF93C5FD))
-                                    }
-                                }
-                                Spacer(Modifier.height(8.dp))
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    list.sortedBy { it.mealType.ordinal }.forEach { m ->
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                list.forEach { m ->
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier
@@ -353,15 +415,17 @@ fun HistoryExportScreen(
                                             MiniActionChip("Hapus", danger = true) { onDeleteMeal(m) }
                                         }
                                     }
-                                }
                             }
                         }
                     }
                 }
             }
             else -> {
-                // Copy-to-Chat Snapshot Card
+                // Copy-to-Chat Snapshot Card (only generated when Export tab is active)
                 item(key = "copy_prompt") {
+                    val snapshotText = remember(snapshotRange, snapshotIncludeNotes, metrics) {
+                        buildSnapshotText()
+                    }
                     BentoCard(variant = "warm") {
                         EyebrowText("Ringkasan Cepat")
                         Text("Salin Ringkasan Prompt", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)

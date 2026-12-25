@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -60,6 +62,15 @@ import id.ritmafit.app.ui.theme.RfColors
 import id.ritmafit.app.ui.theme.SecondaryDarkButton
 import id.ritmafit.app.ui.theme.tabularStyle
 
+private val TrainFilterOptions = listOf(
+    "semua" to "Semua (${ExerciseCatalog.exercises.size})",
+    "dumbbell" to "Dumbbell",
+    "kardio" to "Kardio",
+    "kekuatan" to "Kekuatan",
+    "mobilitas" to "Mobilitas",
+    "hujan" to "Indoor Hujan"
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TrainScreen(
@@ -76,6 +87,7 @@ fun TrainScreen(
     onStartPreset: (RoutinePreset) -> Unit,
     onUpdateSchedule: (Int, String) -> Unit,
     onOpenManualWorkout: () -> Unit,
+    listState: LazyListState = rememberLazyListState(),
     contentPadding: PaddingValues
 ) {
     val filtered = remember(filter, searchQuery, muscleFilter) {
@@ -98,6 +110,7 @@ fun TrainScreen(
     val todayIdx = remember(metrics.todayKey) { UnitFormatter.weekdayIndexMon0(metrics.todayKey) }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = 14.dp, end = 14.dp,
@@ -155,7 +168,8 @@ fun TrainScreen(
                         Spacer(Modifier.height(10.dp))
                         metrics.schedule.days.forEachIndexed { idx, d ->
                             val isToday = idx == todayIdx
-                            val selectedPreset = ExerciseCatalog.findPreset(d.presetId)
+                            val isRest = d.presetId == "rest"
+                            val selectedPreset = remember(d.presetId) { if (isRest) null else ExerciseCatalog.findPreset(d.presetId) }
                             var menuExpanded by remember { mutableStateOf(false) }
                             Row(
                                 modifier = Modifier
@@ -176,7 +190,11 @@ fun TrainScreen(
                                             MetricPill("Hari Ini", RfColors.OrangeSoft, RfColors.OrangeBright)
                                         }
                                     }
-                                    Text(selectedPreset.shortName, fontSize = 12.sp, color = RfColors.TextMuted)
+                                    Text(
+                                        if (isRest) "Hari Istirahat (Rest)" else selectedPreset?.shortName.orEmpty(),
+                                        fontSize = 12.sp,
+                                        color = if (isRest) Color(0xFFC4B5FD) else RfColors.TextMuted
+                                    )
                                 }
                                 Box {
                                     SecondaryDarkButton(text = "Ganti", onClick = { menuExpanded = true })
@@ -185,6 +203,13 @@ fun TrainScreen(
                                         onDismissRequest = { menuExpanded = false },
                                         containerColor = RfColors.CardElevated
                                     ) {
+                                        DropdownMenuItem(
+                                            text = { Text("Hari Istirahat (Rest)", color = Color(0xFFC4B5FD), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) },
+                                            onClick = {
+                                                menuExpanded = false
+                                                onUpdateSchedule(idx, "rest")
+                                            }
+                                        )
                                         ExerciseCatalog.presets.forEach { pr ->
                                             DropdownMenuItem(
                                                 text = { Text(pr.name, color = RfColors.TextPrimary, fontSize = 13.5.sp) },
@@ -196,16 +221,18 @@ fun TrainScreen(
                                         }
                                     }
                                 }
-                                Spacer(Modifier.width(6.dp))
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(RfColors.OrangeSoft)
-                                        .clickable { onStartPreset(selectedPreset) }
-                                ) {
-                                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Mulai", tint = RfColors.OrangeBright)
+                                if (selectedPreset != null) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(RfColors.OrangeSoft)
+                                            .clickable { onStartPreset(selectedPreset) }
+                                    ) {
+                                        Icon(Icons.Rounded.PlayArrow, contentDescription = "Mulai", tint = RfColors.OrangeBright)
+                                    }
                                 }
                             }
                         }
@@ -234,17 +261,9 @@ fun TrainScreen(
                 }
                 item(key = "filters") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        listOf(
-                            "semua" to "Semua (${ExerciseCatalog.exercises.size})",
-                            "dumbbell" to "Dumbbell",
-                            "kardio" to "Kardio",
-                            "kekuatan" to "Kekuatan",
-                            "mobilitas" to "Mobilitas",
-                            "hujan" to "Indoor Hujan"
-                        )
-                            .forEach { (k, lbl) ->
-                                RfChip(lbl, filter == k, onClick = { onSelectFilter(k) })
-                            }
+                        TrainFilterOptions.forEach { (k, lbl) ->
+                            RfChip(lbl, filter == k, onClick = { onSelectFilter(k) })
+                        }
                         if (muscleFilter != null) {
                             RfChip("Otot: ${muscleFilter.labelId} ✕", true, accentPurple = true, onClick = onClearMuscleFilter)
                         }

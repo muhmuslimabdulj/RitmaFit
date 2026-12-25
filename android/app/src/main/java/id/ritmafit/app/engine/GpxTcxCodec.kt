@@ -29,6 +29,7 @@ object GpxTcxCodec {
         prettyPrint = true
         ignoreUnknownKeys = true
         encodeDefaults = true
+        coerceInputValues = true
     }
 
     sealed class ParseResult {

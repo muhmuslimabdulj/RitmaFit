@@ -1,15 +1,16 @@
 package id.ritmafit.app.ui.components
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -20,6 +21,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
+private val PoseContainerShape = RoundedCornerShape(16.dp)
+private val PoseBgBrush = Brush.radialGradient(listOf(Color(0x287C5CFF), Color(0xAA0B0C10)))
+private val PoseDashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
+private val PoseBodyColor = Color(0xFFE8EAF3)
+private val PoseDimColor = Color(0xFF6E748D)
+private val PoseOrangeColor = Color(0xFFFF7A2F)
+private val PosePurpleColor = Color(0xFF9B7BFF)
+
 /**
  * Ilustrasi pose ringan berbasis Compose Canvas untuk 20 gerakan inti.
  * Sengaja statis (tanpa animasi infinite) agar scroll katalog 20 gerakan tetap 60–120 fps.
@@ -29,28 +38,55 @@ fun ExercisePoseVisual(
     exerciseId: String,
     modifier: Modifier = Modifier
 ) {
-    val body = Color(0xFFE8EAF3)
-    val dim = Color(0xFF6E748D)
-    val orange = Color(0xFFFF7A2F)
-    val purple = Color(0xFF9B7BFF)
+    val body = PoseBodyColor
+    val dim = PoseDimColor
+    val orange = PoseOrangeColor
+    val purple = PosePurpleColor
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Brush.radialGradient(listOf(Color(0x287C5CFF), Color(0xAA0B0C10))))
-            .border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(16.dp))
+            .clip(PoseContainerShape)
+            .background(PoseBgBrush)
+            .border(1.dp, Color(0x14FFFFFF), PoseContainerShape)
             .padding(4.dp)
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Spacer(modifier = Modifier.fillMaxSize().drawWithCache {
             val sx = size.width / 120f
             val sy = size.height / 120f
+            val cachedPath: Path? = when (exerciseId) {
+                "jump-rope" -> Path().apply {
+                    moveTo(40f * sx, 56f * sy)
+                    cubicTo(22f * sx, 104f * sy, 98f * sx, 104f * sy, 80f * sx, 56f * sy)
+                }
+                "tummy-trimmer" -> Path().apply {
+                    moveTo(68f * sx, 60f * sy)
+                    quadraticTo(50f * sx, 56f * sy, 38f * sx, 78f * sy)
+                }
+                "superman-hold" -> Path().apply {
+                    moveTo(22f * sx, 72f * sy)
+                    quadraticTo(60f * sx, 98f * sy, 96f * sx, 66f * sy)
+                }
+                "cat-cow" -> Path().apply {
+                    moveTo(80f * sx, 66f * sy)
+                    quadraticTo(58f * sx, 46f * sy, 38f * sx, 66f * sy)
+                }
+                else -> null
+            }
+            val headStroke = Stroke(width = 2.8f * sx)
+            val ropeStroke = Stroke(2f * sx, pathEffect = PoseDashEffect)
+            val spineStroke = Stroke(3.4f * sx, cap = StrokeCap.Round)
+            val arcStroke = Stroke(3.6f * sx, cap = StrokeCap.Round)
+            val wheelStroke = Stroke(2.4f * sx)
+            val boxStroke = Stroke(1.5f * sx)
+
+            onDrawBehind {
             fun p(x: Float, y: Float) = Offset(x * sx, y * sy)
             val w = 3.2f * sx
             fun seg(x1: Float, y1: Float, x2: Float, y2: Float, c: Color = body, sw: Float = w) {
                 drawLine(c, p(x1, y1), p(x2, y2), strokeWidth = sw, cap = StrokeCap.Round)
             }
             fun head(x: Float, y: Float, r: Float = 7.5f) {
-                drawCircle(body, r * sx, p(x, y), style = Stroke(width = 2.8f * sx))
+                drawCircle(body, r * sx, p(x, y), style = headStroke)
             }
 
             // Garis lantai
@@ -62,11 +98,7 @@ fun ExercisePoseVisual(
                     head(60f, 28f); seg(60f, 36f, 60f, 66f)
                     seg(60f, 44f, 44f, 56f, orange); seg(60f, 44f, 76f, 56f, orange)
                     seg(60f, 66f, 50f, 92f); seg(60f, 66f, 70f, 92f)
-                    val rope = Path().apply {
-                        moveTo(40f * sx, 56f * sy)
-                        cubicTo(22f * sx, 104f * sy, 98f * sx, 104f * sy, 80f * sx, 56f * sy)
-                    }
-                    drawPath(rope, purple, style = Stroke(2f * sx, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))))
+                    cachedPath?.let { drawPath(it, purple, style = ropeStroke) }
                 }
                 "jogging-lari" -> {
                     head(64f, 28f); seg(62f, 36f, 56f, 66f)
@@ -113,13 +145,9 @@ fun ExercisePoseVisual(
                 }
                 "tummy-trimmer" -> {
                     head(72f, 54f, 7f)
-                    val spine = Path().apply {
-                        moveTo(68f * sx, 60f * sy)
-                        quadraticTo(50f * sx, 56f * sy, 38f * sx, 78f * sy)
-                    }
-                    drawPath(spine, body, style = Stroke(3.4f * sx, cap = StrokeCap.Round))
+                    cachedPath?.let { drawPath(it, body, style = spineStroke) }
                     seg(62f, 60f, 88f, 94f, orange)
-                    drawCircle(purple, 5.2f * sx, p(88f, 95f), style = Stroke(2.4f * sx))
+                    drawCircle(purple, 5.2f * sx, p(88f, 95f), style = wheelStroke)
                     seg(38f, 78f, 42f, 98f, dim); seg(42f, 98f, 22f, 98f, dim)
                 }
                 "push-up" -> {
@@ -129,7 +157,7 @@ fun ExercisePoseVisual(
                 }
                 "incline-knee-push-up" -> {
                     drawRoundRect(Color(0x287C5CFF), p(76f, 76f), Size(26f * sx, 26f * sy))
-                    drawRoundRect(purple, p(76f, 76f), Size(26f * sx, 26f * sy), style = Stroke(1.5f * sx))
+                    drawRoundRect(purple, p(76f, 76f), Size(26f * sx, 26f * sy), style = boxStroke)
                     head(88f, 44f, 6.5f); seg(83f, 49f, 34f, 82f)
                     seg(78f, 54f, 84f, 76f, orange)
                     seg(34f, 82f, 26f, 98f, dim); seg(26f, 98f, 40f, 98f, dim)
@@ -169,20 +197,12 @@ fun ExercisePoseVisual(
                 }
                 "superman-hold" -> {
                     head(82f, 70f, 6.5f)
-                    val arc = Path().apply {
-                        moveTo(22f * sx, 72f * sy)
-                        quadraticTo(60f * sx, 98f * sy, 96f * sx, 66f * sy)
-                    }
-                    drawPath(arc, orange, style = Stroke(3.6f * sx, cap = StrokeCap.Round))
+                    cachedPath?.let { drawPath(it, orange, style = arcStroke) }
                     seg(78f, 74f, 98f, 62f, purple)
                 }
                 "cat-cow" -> {
                     head(86f, 60f, 6.5f)
-                    val back = Path().apply {
-                        moveTo(80f * sx, 66f * sy)
-                        quadraticTo(58f * sx, 46f * sy, 38f * sx, 66f * sy)
-                    }
-                    drawPath(back, purple, style = Stroke(3.6f * sx, cap = StrokeCap.Round))
+                    cachedPath?.let { drawPath(it, purple, style = arcStroke) }
                     seg(78f, 68f, 80f, 100f); seg(38f, 66f, 38f, 100f, orange); seg(38f, 98f, 22f, 98f, dim)
                 }
                 "dumbbell-bicep-curl" -> {
@@ -271,6 +291,7 @@ fun ExercisePoseVisual(
                     seg(46f, 74f, 22f, 98f)
                 }
             }
-        }
+            }
+        })
     }
 }

@@ -1,6 +1,5 @@
 package id.ritmafit.app.ui.components
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -17,9 +16,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -46,8 +47,19 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+private val RingTrackOrange = RfColors.Orange.copy(alpha = 0.14f)
+private val RingTrackViolet = RfColors.Violet.copy(alpha = 0.14f)
+private val RingTrackIndigo = RfColors.IndigoRing.copy(alpha = 0.14f)
+
+private val GoalDashEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+private val SmaDashEffect = PathEffect.dashPathEffect(floatArrayOf(7f, 6f))
+private val GuideDashEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
+private val BarCornerShape = RoundedCornerShape(8.dp)
+private val MiniMapShape = RoundedCornerShape(10.dp)
+private val AreaGradientColors = listOf(RfColors.Orange.copy(alpha = 0.24f), Color.Transparent)
+
 /**
- * 3 Cincin Konsentris Ringan (Canvas native, tanpa animasi berat berulang).
+ * 3 Cincin Konsentris Ringan (Canvas native dengan drawWithCache).
  */
 @Composable
 fun ConcentricRingsCanvas(
@@ -57,41 +69,39 @@ fun ConcentricRingsCanvas(
     centerAvgPct: Int,
     size: Dp = 186.dp
 ) {
+    val sweep0 = (outerPct.coerceIn(0, 100) / 100f) * 360f
+    val sweep1 = (middlePct.coerceIn(0, 100) / 100f) * 360f
+    val sweep2 = (innerPct.coerceIn(0, 100) / 100f) * 360f
+
     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size)) {
-        Canvas(modifier = Modifier.size(size)) {
-            val strokeW = this.size.minDimension * 0.074f
-            val rings = listOf(
-                Triple(outerPct, RfColors.Orange, RfColors.Orange.copy(alpha = 0.14f)),
-                Triple(middlePct, RfColors.Violet, RfColors.Violet.copy(alpha = 0.14f)),
-                Triple(innerPct, RfColors.IndigoRing, RfColors.IndigoRing.copy(alpha = 0.14f))
-            )
-            rings.forEachIndexed { i, (pct, color, track) ->
-                val inset = strokeW * (0.7f + i * 1.38f)
-                val arcSize = Size(this.size.width - inset * 2, this.size.height - inset * 2)
-                val topLeft = Offset(inset, inset)
-                drawArc(
-                    color = track,
-                    startAngle = 0f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                )
-                val sweep = (pct.coerceIn(0, 100) / 100f) * 360f
-                if (sweep > 0f) {
-                    drawArc(
-                        color = color,
-                        startAngle = -90f,
-                        sweepAngle = sweep,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                    )
+        Spacer(
+            modifier = Modifier
+                .size(size)
+                .drawWithCache {
+                    val strokeW = this.size.minDimension * 0.074f
+                    val ringStroke = Stroke(width = strokeW, cap = StrokeCap.Round)
+                    val inset0 = strokeW * 0.7f
+                    val inset1 = strokeW * (0.7f + 1.38f)
+                    val inset2 = strokeW * (0.7f + 2.76f)
+                    val tl0 = Offset(inset0, inset0)
+                    val tl1 = Offset(inset1, inset1)
+                    val tl2 = Offset(inset2, inset2)
+                    val sz0 = Size(this.size.width - inset0 * 2, this.size.height - inset0 * 2)
+                    val sz1 = Size(this.size.width - inset1 * 2, this.size.height - inset1 * 2)
+                    val sz2 = Size(this.size.width - inset2 * 2, this.size.height - inset2 * 2)
+
+                    onDrawBehind {
+                        drawArc(RingTrackOrange, 0f, 360f, false, tl0, sz0, style = ringStroke)
+                        if (sweep0 > 0f) drawArc(RfColors.Orange, -90f, sweep0, false, tl0, sz0, style = ringStroke)
+
+                        drawArc(RingTrackViolet, 0f, 360f, false, tl1, sz1, style = ringStroke)
+                        if (sweep1 > 0f) drawArc(RfColors.Violet, -90f, sweep1, false, tl1, sz1, style = ringStroke)
+
+                        drawArc(RingTrackIndigo, 0f, 360f, false, tl2, sz2, style = ringStroke)
+                        if (sweep2 > 0f) drawArc(RfColors.IndigoRing, -90f, sweep2, false, tl2, sz2, style = ringStroke)
+                    }
                 }
-            }
-        }
+        )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(text = "$centerAvgPct%", style = tabularStyle(22f, FontWeight.Medium, RfColors.TextPrimary))
             Text(
@@ -105,7 +115,7 @@ fun ConcentricRingsCanvas(
 }
 
 /**
- * Segmented Progress Bar bergaya kartu "Fitness Test" dari referensi UI.
+ * Segmented Progress Bar bergaya kartu "Fitness Test" dengan drawWithCache.
  */
 @Composable
 fun SegmentedProgressBar(
@@ -119,41 +129,48 @@ fun SegmentedProgressBar(
     val activeIdx = min(segments - 1, (clamped * segments).toInt())
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Canvas(
+        Spacer(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(20.dp)
-        ) {
-            val gap = 4.dp.toPx()
-            val segW = (size.width - gap * (segments - 1)) / segments
-            val barH = 11.dp.toPx()
-            val topY = 8.dp.toPx()
-            for (i in 0 until segments) {
-                val x = i * (segW + gap)
-                val col = when {
-                    i > activeIdx -> Color(0x14FFFFFF)
-                    i < (segments * 0.45f).toInt() -> RfColors.Orange
-                    i < (segments * 0.78f).toInt() -> RfColors.Purple
-                    else -> RfColors.Warn
-                }
-                drawRoundRect(
-                    color = col,
-                    topLeft = Offset(x, topY),
-                    size = Size(segW, barH),
-                    cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
-                )
-                if (i == activeIdx) {
-                    val cx = x + segW / 2f
-                    val tri = Path().apply {
+                .drawWithCache {
+                    val gap = 4.dp.toPx()
+                    val segW = (size.width - gap * (segments - 1)) / segments
+                    val barH = 11.dp.toPx()
+                    val topY = 8.dp.toPx()
+                    val corner = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                    val segSize = Size(segW, barH)
+                    val orangeLimit = (segments * 0.45f).toInt()
+                    val purpleLimit = (segments * 0.78f).toInt()
+
+                    val cx = activeIdx * (segW + gap) + segW / 2f
+                    val triPath = Path().apply {
                         moveTo(cx - 4.dp.toPx(), 1.dp.toPx())
                         lineTo(cx + 4.dp.toPx(), 1.dp.toPx())
                         lineTo(cx, 6.dp.toPx())
                         close()
                     }
-                    drawPath(tri, color = RfColors.OrangeBright)
+
+                    onDrawBehind {
+                        for (i in 0 until segments) {
+                            val x = i * (segW + gap)
+                            val col = when {
+                                i > activeIdx -> Color(0x14FFFFFF)
+                                i < orangeLimit -> RfColors.Orange
+                                i < purpleLimit -> RfColors.Purple
+                                else -> RfColors.Warn
+                            }
+                            drawRoundRect(
+                                color = col,
+                                topLeft = Offset(x, topY),
+                                size = segSize,
+                                cornerRadius = corner
+                            )
+                        }
+                        drawPath(triPath, color = RfColors.OrangeBright)
+                    }
                 }
-            }
-        }
+        )
         if (labelLeft != null || labelRight != null) {
             Spacer(Modifier.height(4.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -163,6 +180,13 @@ fun SegmentedProgressBar(
         }
     }
 }
+
+private data class ChartBounds(
+    val minV: Double,
+    val maxV: Double,
+    val spanV: Double,
+    val goalVal: Double?
+)
 
 /**
  * Grafik Tren Berat Interaktif (Raw dots, EMA-7 oranye, EMA-14 ungu, SMA-7 putus-putus, target line).
@@ -192,29 +216,38 @@ fun WeightTrendChart(
         return
     }
 
-    val allVals = mutableListOf<Double>()
-    points.forEach {
-        allVals.add(UnitFormatter.fromKg(it.weightKg, unit))
-        allVals.add(UnitFormatter.fromKg(it.ema7, unit))
-        allVals.add(UnitFormatter.fromKg(it.ema14, unit))
-    }
-    val goalVal = shortGoalKg?.let { UnitFormatter.fromKg(it, unit) }
-    if (goalVal != null && points.size >= 3) {
-        val lo = allVals.minOrNull() ?: goalVal
-        val hi = allVals.maxOrNull() ?: goalVal
-        val maxSpan = if (unit == WeightUnit.LB) 14.0 else 6.5
-        if (abs(goalVal - lo) <= maxSpan || abs(goalVal - hi) <= maxSpan) allVals.add(goalVal)
+    val bounds = remember(points, unit, shortGoalKg) {
+        var lo = Double.POSITIVE_INFINITY
+        var hi = Double.NEGATIVE_INFINITY
+        points.forEach {
+            val w = UnitFormatter.fromKg(it.weightKg, unit)
+            val e7 = UnitFormatter.fromKg(it.ema7, unit)
+            val e14 = UnitFormatter.fromKg(it.ema14, unit)
+            lo = min(lo, min(w, min(e7, e14)))
+            hi = max(hi, max(w, max(e7, e14)))
+        }
+        if (!lo.isFinite()) lo = 60.0
+        if (!hi.isFinite()) hi = 80.0
+        val goalVal = shortGoalKg?.let { UnitFormatter.fromKg(it, unit) }
+        if (goalVal != null && points.size >= 3) {
+            val maxSpan = if (unit == WeightUnit.LB) 14.0 else 6.5
+            if (abs(goalVal - lo) <= maxSpan || abs(goalVal - hi) <= maxSpan) {
+                lo = min(lo, goalVal)
+                hi = max(hi, goalVal)
+            }
+        }
+        val margin = max(if (unit == WeightUnit.LB) 1.0 else 0.45, (hi - lo) * 0.16)
+        val minV = lo - margin
+        val maxV = hi + margin
+        ChartBounds(minV, maxV, max(0.5, maxV - minV), goalVal)
     }
 
-    var minV = allVals.minOrNull() ?: 60.0
-    var maxV = allVals.maxOrNull() ?: 80.0
-    val margin = max(if (unit == WeightUnit.LB) 1.0 else 0.45, (maxV - minV) * 0.16)
-    minV -= margin
-    maxV += margin
-    val spanV = max(0.5, maxV - minV)
+    val rangeLabel = remember(bounds.minV, bounds.maxV, unit) {
+        "Rentang ${String.format(java.util.Locale.US, "%.1f", bounds.minV)}–${String.format(java.util.Locale.US, "%.1f", bounds.maxV)} ${unit.label}"
+    }
 
     Column(Modifier.fillMaxWidth()) {
-        Canvas(
+        Spacer(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(190.dp)
@@ -228,125 +261,122 @@ fun WeightTrendChart(
                         onSelectIndex(idx.coerceIn(0, points.lastIndex))
                     }
                 }
-        ) {
-            val padL = 42.dp.toPx()
-            val padR = 12.dp.toPx()
-            val padT = 14.dp.toPx()
-            val padB = 18.dp.toPx()
-            val innerW = max(1f, size.width - padL - padR)
-            val innerH = max(1f, size.height - padT - padB)
+                .drawWithCache {
+                    val padL = 42.dp.toPx()
+                    val padR = 12.dp.toPx()
+                    val padT = 14.dp.toPx()
+                    val padB = 18.dp.toPx()
+                    val innerW = max(1f, size.width - padL - padR)
+                    val innerH = max(1f, size.height - padT - padB)
+                    val stroke1 = 1.dp.toPx()
+                    val smaStroke = Stroke(width = 1.3.dp.toPx(), pathEffect = SmaDashEffect)
+                    val ema14Stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    val ema7Stroke = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    val dotStroke = Stroke(width = 1.3.dp.toPx())
+                    val rSel = 5.5.dp.toPx()
+                    val rNoise = 4.2.dp.toPx()
+                    val rNorm = 2.8.dp.toPx()
 
-            fun xOf(i: Int): Float =
-                if (points.size == 1) padL + innerW / 2f
-                else padL + (i.toFloat() / (points.size - 1)) * innerW
+                    fun xOf(i: Int): Float =
+                        if (points.size == 1) padL + innerW / 2f
+                        else padL + (i.toFloat() / (points.size - 1)) * innerW
 
-            fun yOf(rawKg: Double): Float {
-                val v = UnitFormatter.fromKg(rawKg, unit)
-                return padT + (((maxV - v) / spanV).toFloat()) * innerH
-            }
+                    fun yOf(rawKg: Double): Float {
+                        val v = UnitFormatter.fromKg(rawKg, unit)
+                        return padT + (((bounds.maxV - v) / bounds.spanV).toFloat()) * innerH
+                    }
 
-            // Gridlines
-            for (g in 0..3) {
-                val y = padT + (innerH * g) / 3f
-                drawLine(Color(0x11FFFFFF), Offset(padL, y), Offset(size.width - padR, y), 1.dp.toPx())
-            }
+                    val ema7Path = Path()
+                    val areaPath = Path()
+                    val ema14Path = Path()
+                    val sma7Path = Path()
+                    val dotPositions = Array(points.size) { Offset.Zero }
 
-            // Short goal dashed line
-            if (goalVal != null && goalVal in minV..maxV) {
-                val gy = padT + (((maxV - goalVal) / spanV).toFloat()) * innerH
-                drawLine(
-                    color = RfColors.Orange.copy(alpha = 0.45f),
-                    start = Offset(padL, gy),
-                    end = Offset(size.width - padR, gy),
-                    strokeWidth = 1.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
-                )
-            }
+                    points.forEachIndexed { i, pt ->
+                        val x = xOf(i)
+                        val y7 = yOf(pt.ema7)
+                        val y14 = yOf(pt.ema14)
+                        val ySma = yOf(pt.sma7)
+                        dotPositions[i] = Offset(x, yOf(pt.weightKg))
+                        if (i == 0) {
+                            ema7Path.moveTo(x, y7)
+                            areaPath.moveTo(x, y7)
+                            ema14Path.moveTo(x, y14)
+                            sma7Path.moveTo(x, ySma)
+                        } else {
+                            ema7Path.lineTo(x, y7)
+                            areaPath.lineTo(x, y7)
+                            ema14Path.lineTo(x, y14)
+                            sma7Path.lineTo(x, ySma)
+                        }
+                    }
+                    areaPath.lineTo(xOf(points.lastIndex), padT + innerH)
+                    areaPath.lineTo(xOf(0), padT + innerH)
+                    areaPath.close()
 
-            // Area fill under EMA-7
-            val ema7Path = Path()
-            val areaPath = Path()
-            val ema14Path = Path()
-            val sma7Path = Path()
+                    val areaBrush = Brush.verticalGradient(
+                        AreaGradientColors,
+                        startY = padT,
+                        endY = padT + innerH
+                    )
+                    val goalY = bounds.goalVal?.takeIf { it in bounds.minV..bounds.maxV }?.let { gv ->
+                        padT + (((bounds.maxV - gv) / bounds.spanV).toFloat()) * innerH
+                    }
 
-            points.forEachIndexed { i, pt ->
-                val x = xOf(i)
-                val y7 = yOf(pt.ema7)
-                val y14 = yOf(pt.ema14)
-                val ySma = yOf(pt.sma7)
-                if (i == 0) {
-                    ema7Path.moveTo(x, y7)
-                    areaPath.moveTo(x, y7)
-                    ema14Path.moveTo(x, y14)
-                    sma7Path.moveTo(x, ySma)
-                } else {
-                    ema7Path.lineTo(x, y7)
-                    areaPath.lineTo(x, y7)
-                    ema14Path.lineTo(x, y14)
-                    sma7Path.lineTo(x, ySma)
+                    onDrawBehind {
+                        for (g in 0..3) {
+                            val y = padT + (innerH * g) / 3f
+                            drawLine(Color(0x11FFFFFF), Offset(padL, y), Offset(size.width - padR, y), stroke1)
+                        }
+
+                        if (goalY != null) {
+                            drawLine(
+                                color = RfColors.Orange.copy(alpha = 0.45f),
+                                start = Offset(padL, goalY),
+                                end = Offset(size.width - padR, goalY),
+                                strokeWidth = stroke1,
+                                pathEffect = GoalDashEffect
+                            )
+                        }
+
+                        drawPath(areaPath, brush = areaBrush)
+                        if (showSma) {
+                            drawPath(sma7Path, color = Color(0x66FFFFFF), style = smaStroke)
+                        }
+                        drawPath(ema14Path, color = RfColors.Violet, style = ema14Stroke)
+                        drawPath(ema7Path, color = RfColors.OrangeBright, style = ema7Stroke)
+
+                        if (selectedIndex != null && selectedIndex in dotPositions.indices) {
+                            val sx = dotPositions[selectedIndex].x
+                            drawLine(
+                                color = Color(0x40FFFFFF),
+                                start = Offset(sx, padT),
+                                end = Offset(sx, padT + innerH),
+                                strokeWidth = stroke1,
+                                pathEffect = GuideDashEffect
+                            )
+                        }
+
+                        for (i in points.indices) {
+                            val pos = dotPositions[i]
+                            val isSel = selectedIndex == i
+                            val isNoise = points[i].noise.isNoise
+                            val r = if (isSel) rSel else if (isNoise) rNoise else rNorm
+                            drawCircle(
+                                color = if (isNoise) RfColors.Warn else Color(0xFFE6E9F4),
+                                radius = r,
+                                center = pos
+                            )
+                            drawCircle(
+                                color = if (isNoise) RfColors.Orange else RfColors.BgRoot,
+                                radius = r,
+                                center = pos,
+                                style = dotStroke
+                            )
+                        }
+                    }
                 }
-            }
-            areaPath.lineTo(xOf(points.lastIndex), padT + innerH)
-            areaPath.lineTo(xOf(0), padT + innerH)
-            areaPath.close()
-
-            drawPath(
-                areaPath,
-                brush = Brush.verticalGradient(
-                    listOf(RfColors.Orange.copy(alpha = 0.24f), Color.Transparent),
-                    startY = padT,
-                    endY = padT + innerH
-                )
-            )
-            if (showSma) {
-                drawPath(
-                    sma7Path,
-                    color = Color(0x66FFFFFF),
-                    style = Stroke(width = 1.3.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7f, 6f)))
-                )
-            }
-            drawPath(
-                ema14Path,
-                color = RfColors.Violet,
-                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-            drawPath(
-                ema7Path,
-                color = RfColors.OrangeBright,
-                style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-
-            // Selected guide
-            if (selectedIndex != null && selectedIndex in points.indices) {
-                val sx = xOf(selectedIndex)
-                drawLine(
-                    color = Color(0x40FFFFFF),
-                    start = Offset(sx, padT),
-                    end = Offset(sx, padT + innerH),
-                    strokeWidth = 1.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
-                )
-            }
-
-            // Raw dots
-            points.forEachIndexed { i, pt ->
-                val cx = xOf(i)
-                val cy = yOf(pt.weightKg)
-                val isSel = selectedIndex == i
-                val isNoise = pt.noise.isNoise
-                drawCircle(
-                    color = if (isNoise) RfColors.Warn else Color(0xFFE6E9F4),
-                    radius = (if (isSel) 5.5f else if (isNoise) 4.2f else 2.8f).dp.toPx(),
-                    center = Offset(cx, cy)
-                )
-                drawCircle(
-                    color = if (isNoise) RfColors.Orange else RfColors.BgRoot,
-                    radius = (if (isSel) 5.5f else if (isNoise) 4.2f else 2.8f).dp.toPx(),
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 1.3.dp.toPx())
-                )
-            }
-        }
+        )
 
         // Axis min/max labels
         Row(
@@ -361,7 +391,7 @@ fun WeightTrendChart(
                 color = RfColors.TextMuted
             )
             Text(
-                "Rentang ${String.format(java.util.Locale.US, "%.1f", minV)}–${String.format(java.util.Locale.US, "%.1f", maxV)} ${unit.label}",
+                rangeLabel,
                 fontSize = 10.sp,
                 color = RfColors.TextMuted
             )
@@ -376,7 +406,7 @@ fun WeightTrendChart(
 
 @Composable
 fun WeeklyCaloriesBarChart(bars: List<Pair<String, Int>>) {
-    val maxVal = max(400, bars.maxOfOrNull { it.second } ?: 400)
+    val maxVal = remember(bars) { max(400, bars.maxOfOrNull { it.second } ?: 400) }
     Column(Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -406,7 +436,7 @@ fun WeeklyCaloriesBarChart(bars: List<Pair<String, Int>>) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .height((frac * 68f).dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(BarCornerShape)
                             .background(if (isLast) RfColors.Orange else Color(0xFF3C3665))
                     )
                     Spacer(Modifier.height(5.dp))
@@ -425,45 +455,61 @@ fun RouteMiniMap(
         .height(52.dp)
 ) {
     if (trackpoints.size < 2) return
-    Canvas(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xB80B0C10))
-            .border(1.dp, Color(0x387C5CFF), RoundedCornerShape(10.dp))
-    ) {
-        val pad = 7.dp.toPx()
-        val minLat = trackpoints.minOf { it.lat }
-        val maxLat = trackpoints.maxOf { it.lat }
-        val minLon = trackpoints.minOf { it.lon }
-        val maxLon = trackpoints.maxOf { it.lon }
-        val latSpan = max(0.0001, maxLat - minLat)
-        val lonSpan = max(0.0001, maxLon - minLon)
-        val innerW = max(8f, size.width - pad * 2)
-        val innerH = max(8f, size.height - pad * 2)
-        val scale = min(innerW / lonSpan.toFloat(), innerH / latSpan.toFloat())
-        val offX = pad + (innerW - lonSpan.toFloat() * scale) / 2f
-        val offY = pad + (innerH - latSpan.toFloat() * scale) / 2f
-
-        val path = Path()
-        var startPt = Offset.Zero
-        var endPt = Offset.Zero
-        trackpoints.forEachIndexed { idx, p ->
-            val x = offX + (p.lon - minLon).toFloat() * scale
-            val y = offY + (maxLat - p.lat).toFloat() * scale
-            if (idx == 0) {
-                path.moveTo(x, y)
-                startPt = Offset(x, y)
-            } else {
-                path.lineTo(x, y)
-                endPt = Offset(x, y)
-            }
+    val bounds = remember(trackpoints) {
+        var minLat = Double.POSITIVE_INFINITY
+        var maxLat = Double.NEGATIVE_INFINITY
+        var minLon = Double.POSITIVE_INFINITY
+        var maxLon = Double.NEGATIVE_INFINITY
+        for (p in trackpoints) {
+            if (p.lat < minLat) minLat = p.lat
+            if (p.lat > maxLat) maxLat = p.lat
+            if (p.lon < minLon) minLon = p.lon
+            if (p.lon > maxLon) maxLon = p.lon
         }
-        drawPath(
-            path,
-            color = RfColors.OrangeBright,
-            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-        drawCircle(RfColors.Good, radius = 2.8.dp.toPx(), center = startPt)
-        drawCircle(RfColors.Violet, radius = 2.8.dp.toPx(), center = endPt)
+        doubleArrayOf(minLat, maxLat, minLon, maxLon)
     }
+
+    Spacer(
+        modifier = modifier
+            .clip(MiniMapShape)
+            .background(Color(0xB80B0C10))
+            .border(1.dp, Color(0x387C5CFF), MiniMapShape)
+            .drawWithCache {
+                val pad = 7.dp.toPx()
+                val minLat = bounds[0]
+                val maxLat = bounds[1]
+                val minLon = bounds[2]
+                val maxLon = bounds[3]
+                val latSpan = max(0.0001, maxLat - minLat)
+                val lonSpan = max(0.0001, maxLon - minLon)
+                val innerW = max(8f, size.width - pad * 2)
+                val innerH = max(8f, size.height - pad * 2)
+                val scale = min(innerW / lonSpan.toFloat(), innerH / latSpan.toFloat())
+                val offX = pad + (innerW - lonSpan.toFloat() * scale) / 2f
+                val offY = pad + (innerH - latSpan.toFloat() * scale) / 2f
+
+                val path = Path()
+                var startPt = Offset.Zero
+                var endPt = Offset.Zero
+                trackpoints.forEachIndexed { idx, p ->
+                    val x = offX + (p.lon - minLon).toFloat() * scale
+                    val y = offY + (maxLat - p.lat).toFloat() * scale
+                    if (idx == 0) {
+                        path.moveTo(x, y)
+                        startPt = Offset(x, y)
+                    } else {
+                        path.lineTo(x, y)
+                        endPt = Offset(x, y)
+                    }
+                }
+                val routeStroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val dotR = 2.8.dp.toPx()
+
+                onDrawBehind {
+                    drawPath(path, color = RfColors.OrangeBright, style = routeStroke)
+                    drawCircle(RfColors.Good, radius = dotR, center = startPt)
+                    drawCircle(RfColors.Violet, radius = dotR, center = endPt)
+                }
+            }
+    )
 }
