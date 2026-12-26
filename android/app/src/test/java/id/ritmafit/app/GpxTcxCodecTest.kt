@@ -58,4 +58,41 @@ class GpxTcxCodecTest {
         assertEquals(2, decoded.getOrThrow().profiles.size)
         assertTrue(GpxTcxCodec.decodeBackupJson("{broken").isFailure)
     }
+
+    @Test
+    fun singleProfileBackupRoundTripSanitizesBomAndOrphans() {
+        val demo = DemoDataSeeder.createDemoPayload("2026-12-25")
+        val target = demo.profiles.first()
+        val singlePayload = demo.copy(
+            schemaVersion = 3,
+            backupScope = "profile",
+            activeProfileId = target.id,
+            profiles = listOf(target)
+        )
+        // Intentionally encode with logs from BOTH profiles + UTF-8 BOM prefix
+        val rawWithBom = "\uFEFF" + GpxTcxCodec.encodeBackupJson(singlePayload)
+        val decoded = GpxTcxCodec.decodeBackupJson(rawWithBom).getOrThrow()
+
+        assertEquals("profile", decoded.backupScope)
+        assertEquals(1, decoded.profiles.size)
+        assertEquals(target.id, decoded.activeProfileId)
+        assertTrue(decoded.weightLogs.all { it.profileId == target.id })
+        assertTrue(decoded.workouts.all { it.profileId == target.id })
+        assertTrue(decoded.intakeLogs.all { it.profileId == target.id })
+        assertTrue(decoded.schedules.all { it.profileId == target.id })
+
+        // Reject unrelated JSON apps cleanly
+        val foreign = """{"app":"OtherApp","profiles":[{"id":"p1","name":"Test"}]}"""
+        assertTrue(GpxTcxCodec.decodeBackupJson(foreign).isFailure)
+
+        // Clean filename generation
+        assertEquals(
+            "ritmafit_profil_muslim_abdul_2026-12-25.json",
+            GpxTcxCodec.buildBackupFilename("profile", "Muslim Abdul!", "2026-12-25")
+        )
+        assertEquals(
+            "ritmafit_backup_2026-12-25.json",
+            GpxTcxCodec.buildBackupFilename("all", "Muslim", "2026-12-25")
+        )
+    }
 }

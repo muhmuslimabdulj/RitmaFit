@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Restaurant
@@ -101,6 +102,7 @@ fun OnboardingOverlay(
         hasTummyTrimmer: Boolean,
         clearDemo: Boolean
     ) -> Unit,
+    onImportBackup: () -> Unit,
     onSkip: () -> Unit
 ) {
     val wUnit = profile.weightUnit
@@ -196,7 +198,8 @@ fun OnboardingOverlay(
                     0 -> StepWelcomeGuide(
                         hasDemoData = hasDemoData,
                         startClean = startClean,
-                        onSelectStartClean = { startClean = it }
+                        onSelectStartClean = { startClean = it },
+                        onImportBackup = onImportBackup
                     )
                     1 -> StepProfileSetup(
                         wUnit = wUnit,
@@ -303,7 +306,8 @@ fun OnboardingOverlay(
 private fun StepWelcomeGuide(
     hasDemoData: Boolean,
     startClean: Boolean,
-    onSelectStartClean: (Boolean) -> Unit
+    onSelectStartClean: (Boolean) -> Unit,
+    onImportBackup: () -> Unit
 ) {
     EyebrowText("Selamat Datang di RitmaFit")
     Text(
@@ -384,6 +388,37 @@ private fun StepWelcomeGuide(
                 accentPurple = false,
                 onClick = { onSelectStartClean(true) },
                 modifier = Modifier.weight(1f)
+            )
+        }
+    }
+
+    Spacer(Modifier.height(4.dp))
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 52.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .background(RfColors.PurpleSoft)
+            .border(1.dp, Color(0x557C5CFF), RoundedCornerShape(15.dp))
+            .clickable(onClick = onImportBackup)
+            .padding(horizontal = 13.dp, vertical = 11.dp)
+            .testTag("onboarding_import_backup_button")
+    ) {
+        Icon(Icons.Rounded.FileUpload, contentDescription = null, tint = RfColors.VioletText, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "Sudah punya file backup RitmaFit?",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = RfColors.VioletText
+            )
+            Text(
+                "Ketuk di sini untuk langsung memulihkan profil & riwayatmu (.json).",
+                fontSize = 11.5.sp,
+                color = RfColors.TextSecondary,
+                lineHeight = 16.sp
             )
         }
     }

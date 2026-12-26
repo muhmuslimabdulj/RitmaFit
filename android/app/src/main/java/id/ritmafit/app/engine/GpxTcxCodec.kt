@@ -505,16 +505,61 @@ $trkpts
         return toCsv(headers, rows)
     }
 
+    fun buildBackupFilename(scope: String, profileName: String?, dateKey: String): String {
+        val safeDate = dateKey.replace(Regex("[^0-9-]"), "").ifBlank { "backup" }
+        return if (scope == "profile" && !profileName.isNullOrBlank()) {
+            val slug = profileName.lowercase(Locale.ROOT)
+                .replace(Regex("[^a-z0-9]+"), "_")
+                .trim('_')
+                .take(24)
+                .ifBlank { "profil" }
+            "ritmafit_profil_${slug}_${safeDate}.json"
+        } else {
+            "ritmafit_backup_${safeDate}.json"
+        }
+    }
+
     fun encodeBackupJson(payload: BackupPayload): String = json.encodeToString(payload)
 
     fun decodeBackupJson(rawJson: String): Result<BackupPayload> {
-        if (rawJson.isBlank()) return Result.failure(IllegalArgumentException("File JSON kosong."))
+        val cleaned = rawJson.removePrefix("\uFEFF").trim()
+        if (cleaned.isBlank()) return Result.failure(IllegalArgumentException("File backup kosong."))
         return runCatching {
-            val decoded = json.decodeFromString<BackupPayload>(rawJson)
-            require(decoded.profiles.isNotEmpty()) { "Backup tidak memiliki profil valid." }
-            decoded
+            val decoded = json.decodeFromString<BackupPayload>(cleaned)
+            require(decoded.app.isBlank() || decoded.app.equals("RitmaFit", ignoreCase = true)) {
+                "File ini bukan file backup RitmaFit."
+            }
+            val uniqueProfiles = decoded.profiles
+                .filter { it.id.isNotBlank() && it.name.isNotBlank() }
+                .distinctBy { it.id }
+            require(uniqueProfiles.isNotEmpty()) { "File backup tidak memiliki profil valid." }
+
+            val validIds = uniqueProfiles.map { it.id }.toSet()
+            val safeActiveId = decoded.activeProfileId.takeIf { it in validIds } ?: uniqueProfiles.first().id
+            val normalizedScope = if (decoded.backupScope == "profile" && uniqueProfiles.size == 1) "profile" else "all"
+
+            decoded.copy(
+                app = "RitmaFit",
+                backupScope = normalizedScope,
+                activeProfileId = safeActiveId,
+                profiles = uniqueProfiles,
+                weightLogs = decoded.weightLogs.filter { it.profileId in validIds }.distinctBy { it.id },
+                workouts = decoded.workouts.filter { it.profileId in validIds }.distinctBy { it.id },
+                intakeLogs = decoded.intakeLogs.filter { it.profileId in validIds }.distinctBy { it.id },
+                schedules = decoded.schedules.filter { it.profileId in validIds }.distinctBy { it.profileId },
+                waterLogs = decoded.waterLogs.filter { it.profileId in validIds }.distinctBy { it.id },
+                waistLogs = decoded.waistLogs.filter { it.profileId in validIds }.distinctBy { it.id },
+                settings = decoded.settings.copy(
+                    skipLogs = decoded.settings.skipLogs.filter { it.profileId in validIds }
+                )
+            )
         }.recoverCatching { ex ->
-            throw IllegalArgumentException(ex.message ?: "File JSON korup atau tidak sesuai format RitmaFit.")
+            throw IllegalArgumentException(
+                when {
+                    ex is IllegalArgumentException && !ex.message.isNullOrBlank() -> ex.message
+                    else -> "File backup rusak atau bukan format JSON RitmaFit."
+                }
+            )
         }
     }
 }

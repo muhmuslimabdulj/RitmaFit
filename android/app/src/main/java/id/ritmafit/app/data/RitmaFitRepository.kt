@@ -107,11 +107,36 @@ class RitmaFitRepository(private val dao: RitmaFitDao) {
         }
     }
 
-    suspend fun applyFullReplace(payload: BackupPayload) = withContext(Dispatchers.IO) {
+    private fun ensureSchedulesForProfiles(
+        profiles: List<Profile>,
+        schedules: List<WeeklySchedule>
+    ): List<WeeklySchedule> {
+        val byProfile = schedules.associateBy { it.profileId }.toMutableMap()
+        profiles.forEach { p ->
+            if (!byProfile.containsKey(p.id)) {
+                byProfile[p.id] = WeeklySchedule("sched_${p.id}", p.id, ExerciseCatalog.defaultScheduleDays)
+            }
+        }
+        return byProfile.values.toList()
+    }
+
+    suspend fun applyFullReplace(
+        payload: BackupPayload,
+        markOnboardingDone: Boolean = false
+    ): AppSettings = withContext(Dispatchers.IO) {
+        val nextSettings = if (markOnboardingDone) {
+            payload.settings.copy(onboardingCompleted = true)
+        } else {
+            payload.settings
+        }
+        val safeActiveId = payload.activeProfileId
+            .takeIf { id -> payload.profiles.any { it.id == id } }
+            ?: payload.profiles.first().id
+        val normalizedSchedules = ensureSchedulesForProfiles(payload.profiles, payload.schedules)
         val meta = AppMetaEntity(
-            activeProfileId = payload.activeProfileId.ifBlank { payload.profiles.first().id },
-            hasDemoData = payload.hasDemoData,
-            settingsJson = GpxTcxCodec.json.encodeToString(payload.settings),
+            activeProfileId = safeActiveId,
+            hasDemoData = payload.hasDemoData && payload.profiles.any { it.isDemo },
+            settingsJson = GpxTcxCodec.json.encodeToString(nextSettings),
             updatedAtIso = UnitFormatter.nowIso()
         )
         dao.replaceAllData(
@@ -120,24 +145,98 @@ class RitmaFitRepository(private val dao: RitmaFitDao) {
             weights = payload.weightLogs.map { it.toEntity() },
             workouts = payload.workouts.map { it.toEntity() },
             intakes = payload.intakeLogs.map { it.toEntity() },
-            schedules = payload.schedules.map { it.toEntity() },
+            schedules = normalizedSchedules.map { it.toEntity() },
             waterLogs = payload.waterLogs.map { it.toEntity() },
             waistLogs = payload.waistLogs.map { it.toEntity() }
         )
+        nextSettings
     }
 
-    suspend fun mergeBackup(payload: BackupPayload) = withContext(Dispatchers.IO) {
-        dao.upsertProfiles(payload.profiles.map { it.toEntity() })
-        dao.upsertWeights(payload.weightLogs.map { it.toEntity() })
-        dao.upsertWorkouts(payload.workouts.map { it.toEntity() })
-        dao.upsertIntakes(payload.intakeLogs.map { it.toEntity() })
-        dao.upsertWaterLogs(payload.waterLogs.map { it.toEntity() })
-        dao.upsertWaistLogs(payload.waistLogs.map { it.toEntity() })
-        dao.upsertSchedules(payload.schedules.map { it.toEntity() })
-        val cur = dao.getMeta()
-        if (cur != null && payload.hasDemoData) {
-            dao.upsertMeta(cur.copy(hasDemoData = true, updatedAtIso = UnitFormatter.nowIso()))
+    suspend fun mergeBackup(
+        payload: BackupPayload,
+        activateImported: Boolean = true
+    ): AppSettings = withContext(Dispatchers.IO) {
+        val curMeta = dao.getMeta()
+        val curSettings = curMeta?.decodeSettings() ?: AppSettings()
+        val existingProfiles = dao.getAllProfiles()
+        val importedHasReal = payload.profiles.any { !it.isDemo }
+        val onlyDemoLocally = existingProfiles.isNotEmpty() && existingProfiles.all { it.isDemo }
+        val clearDemoBeforeMerge = onlyDemoLocally && importedHasReal
+
+        val importedProfileIds = payload.profiles.map { it.id }.toSet()
+        val mergedSkipLogs = buildList {
+            // Keep local skipLogs for other profiles or dates not present in payload
+            val incomingKeys = payload.settings.skipLogs.map { "${it.profileId}|${it.dateKey}" }.toSet()
+            curSettings.skipLogs
+                .filter { !(clearDemoBeforeMerge && it.profileId !in importedProfileIds) }
+                .filter { "${it.profileId}|${it.dateKey}" !in incomingKeys }
+                .forEach { add(it) }
+            addAll(payload.settings.skipLogs)
+        }.takeLast(120)
+
+        val mergedFavorites = buildList {
+            val seen = mutableSetOf<String>()
+            (payload.settings.favoriteMeals + curSettings.favoriteMeals).forEach { fav ->
+                val key = fav.label.trim().lowercase()
+                if (key.isNotBlank() && seen.add(key)) add(fav)
+            }
+        }.take(24)
+
+        val adoptPreferences = clearDemoBeforeMerge || payload.backupScope == "profile"
+        val mergedSettings = if (adoptPreferences) {
+            curSettings.copy(
+                coachGoal = payload.settings.coachGoal,
+                defaultDeficitKcal = payload.settings.defaultDeficitKcal,
+                hasDumbbell = payload.settings.hasDumbbell || curSettings.hasDumbbell,
+                hasJumpRope = payload.settings.hasJumpRope || curSettings.hasJumpRope,
+                hasTummyTrimmer = payload.settings.hasTummyTrimmer || curSettings.hasTummyTrimmer,
+                adaptiveTdeeEnabled = payload.settings.adaptiveTdeeEnabled,
+                noiseDetectionEnabled = payload.settings.noiseDetectionEnabled,
+                onboardingCompleted = true,
+                skipLogs = mergedSkipLogs,
+                favoriteMeals = mergedFavorites
+            )
+        } else {
+            curSettings.copy(
+                onboardingCompleted = true,
+                skipLogs = mergedSkipLogs,
+                favoriteMeals = mergedFavorites
+            )
         }
+
+        val targetActiveId = when {
+            activateImported -> payload.activeProfileId
+                .takeIf { id -> payload.profiles.any { it.id == id } }
+                ?: payload.profiles.first().id
+            curMeta != null && curMeta.activeProfileId.isNotBlank() -> curMeta.activeProfileId
+            else -> payload.profiles.first().id
+        }
+
+        val hasDemoAfter = if (clearDemoBeforeMerge) {
+            payload.profiles.any { it.isDemo }
+        } else {
+            (curMeta?.hasDemoData ?: false) || payload.hasDemoData
+        }
+
+        val normalizedSchedules = ensureSchedulesForProfiles(payload.profiles, payload.schedules)
+        val nextMeta = AppMetaEntity(
+            activeProfileId = targetActiveId,
+            hasDemoData = hasDemoAfter,
+            settingsJson = GpxTcxCodec.json.encodeToString(mergedSettings),
+            updatedAtIso = UnitFormatter.nowIso()
+        )
+        dao.mergeBackupData(
+            meta = nextMeta,
+            profiles = payload.profiles.map { it.toEntity() },
+            weights = payload.weightLogs.map { it.toEntity() },
+            workouts = payload.workouts.map { it.toEntity() },
+            intakes = payload.intakeLogs.map { it.toEntity() },
+            schedules = normalizedSchedules.map { it.toEntity() },
+            waterLogs = payload.waterLogs.map { it.toEntity() },
+            waistLogs = payload.waistLogs.map { it.toEntity() },
+            clearDemoBeforeMerge = clearDemoBeforeMerge
+        )
+        mergedSettings
     }
 
     suspend fun saveActiveProfile(profileId: String) = withContext(Dispatchers.IO) {
@@ -253,7 +352,8 @@ class RitmaFitRepository(private val dao: RitmaFitDao) {
         val meta = dao.getMeta()
         BackupPayload(
             app = "RitmaFit",
-            schemaVersion = 2,
+            schemaVersion = 3,
+            backupScope = "all",
             exportedAtIso = UnitFormatter.nowIso(),
             activeProfileId = meta?.activeProfileId.orEmpty(),
             hasDemoData = meta?.hasDemoData ?: false,
@@ -265,6 +365,32 @@ class RitmaFitRepository(private val dao: RitmaFitDao) {
             schedules = dao.getAllSchedules().map { it.toDomain() },
             waterLogs = dao.getAllWater().map { it.toDomain() },
             waistLogs = dao.getAllWaist().map { it.toDomain() }
+        )
+    }
+
+    suspend fun exportProfileBackupPayload(profileId: String): BackupPayload? = withContext(Dispatchers.IO) {
+        val profile = dao.getAllProfiles().map { it.toDomain() }.firstOrNull { it.id == profileId }
+            ?: return@withContext null
+        val settings = dao.getMeta()?.decodeSettings() ?: AppSettings()
+        val scopedSettings = settings.copy(
+            onboardingCompleted = true,
+            skipLogs = settings.skipLogs.filter { it.profileId == profileId }
+        )
+        BackupPayload(
+            app = "RitmaFit",
+            schemaVersion = 3,
+            backupScope = "profile",
+            exportedAtIso = UnitFormatter.nowIso(),
+            activeProfileId = profile.id,
+            hasDemoData = profile.isDemo,
+            settings = scopedSettings,
+            profiles = listOf(profile),
+            weightLogs = dao.getAllWeights().map { it.toDomain() }.filter { it.profileId == profileId },
+            workouts = dao.getAllWorkouts().map { it.toDomain() }.filter { it.profileId == profileId },
+            intakeLogs = dao.getAllIntakes().map { it.toDomain() }.filter { it.profileId == profileId },
+            schedules = dao.getAllSchedules().map { it.toDomain() }.filter { it.profileId == profileId },
+            waterLogs = dao.getAllWater().map { it.toDomain() }.filter { it.profileId == profileId },
+            waistLogs = dao.getAllWaist().map { it.toDomain() }.filter { it.profileId == profileId }
         )
     }
 }

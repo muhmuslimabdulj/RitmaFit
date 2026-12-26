@@ -132,6 +132,7 @@ sealed class ActiveSheet {
     data class WorkoutFeedback(val session: WorkoutSession) : ActiveSheet()
     data object SkipWorkout : ActiveSheet()
     data class ProfileManager(val editing: Profile? = null, val creatingNew: Boolean = false) : ActiveSheet()
+    data class BackupExport(val profileId: String? = null) : ActiveSheet()
     data object Settings : ActiveSheet()
     data class ImportActivityPreview(val format: String, val session: WorkoutSession, val durationEstimated: Boolean) : ActiveSheet()
     data class ImportJsonPreview(val payload: BackupPayload) : ActiveSheet()
@@ -1355,10 +1356,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun confirmRestoreJson(payload: BackupPayload, replaceAll: Boolean) {
         viewModelScope.launch {
-            if (replaceAll) repo.applyFullReplace(payload) else repo.mergeBackup(payload)
-            openSheet(null)
-            emitToast(if (replaceAll) "Restore JSON (ganti penuh) selesai." else "Restore JSON (gabung) selesai.")
+            val prevBackup = repo.exportBackupPayload()
+            val updatedSettings = if (replaceAll) {
+                repo.applyFullReplace(payload, markOnboardingDone = true)
+            } else {
+                repo.mergeBackup(payload, activateImported = true)
+            }
+            ReminderScheduler.syncAll(getApplication(), updatedSettings)
+            _uiState.update { it.copy(activeSheet = null, showGuideOverlay = false) }
+            val activeName = payload.profiles.firstOrNull { it.id == payload.activeProfileId }?.name
+                ?: payload.profiles.firstOrNull()?.name.orEmpty()
+            val msg = when {
+                payload.backupScope == "profile" -> "Profil \"$activeName\" berhasil dipulihkan & diaktifkan."
+                replaceAll -> "Backup dipulihkan penuh (${payload.profiles.size} profil)."
+                else -> "Backup digabungkan (${payload.profiles.size} profil • aktif: $activeName)."
+            }
+            emitToast(msg) {
+                val restoredPrev = repo.applyFullReplace(prevBackup)
+                ReminderScheduler.syncAll(getApplication(), restoredPrev)
+            }
         }
+    }
+
+    suspend fun buildBackupBundle(profileId: String?): Pair<String, String> = withContext(Dispatchers.IO) {
+        val today = UnitFormatter.todayDateKey()
+        val payload = if (profileId != null) {
+            repo.exportProfileBackupPayload(profileId) ?: repo.exportBackupPayload()
+        } else {
+            repo.exportBackupPayload()
+        }
+        val targetName = payload.profiles.firstOrNull()?.name
+        val filename = GpxTcxCodec.buildBackupFilename(payload.backupScope, targetName, today)
+        filename to GpxTcxCodec.encodeBackupJson(payload)
     }
 
     suspend fun buildBackupJsonString(): String =

@@ -260,11 +260,12 @@ fun SecondaryDarkButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    isDanger: Boolean = false
+    isDanger: Boolean = false,
+    leadingIcon: (@Composable () -> Unit)? = null
 ) {
     Button(
         onClick = onClick,
-        modifier = modifier.defaultMinSize(minHeight = 44.dp),
+        modifier = modifier.defaultMinSize(minHeight = 48.dp),
         shape = SecondaryButtonShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = if (isDanger) RfColors.DangerSoft else Color(0x12FFFFFF),
@@ -274,6 +275,10 @@ fun SecondaryDarkButton(
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp)
     ) {
+        if (leadingIcon != null) {
+            leadingIcon()
+            Spacer(Modifier.width(8.dp))
+        }
         Text(text = text, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
     }
 }

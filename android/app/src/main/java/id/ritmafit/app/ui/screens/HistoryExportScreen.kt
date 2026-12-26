@@ -595,17 +595,17 @@ fun HistoryExportScreen(
                     }
                 }
 
-                // Backup & Restore JSON
+                // Backup & Restore Profil / Data JSON
                 item(key = "backup_json") {
                     BentoCard(variant = "warm") {
-                        EyebrowText("Cadangan Data")
-                        Text("Simpan & Pulihkan JSON", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
+                        EyebrowText("Cadangan & Pindah Perangkat")
+                        Text("Backup & Pulihkan Profil", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
                         Spacer(Modifier.height(4.dp))
-                        Text("Simpan semua profil, log berat, makan, air, pinggang, sesi latihan, dan jadwal ke satu file cadangan.", fontSize = 12.sp, color = RfColors.TextSecondary)
+                        Text("Ekspor 1 profil atau semua profil ke file .json (simpan ke HP atau kirim ke Drive/WA/Telegram), lalu pulihkan kapan saja.", fontSize = 12.sp, color = RfColors.TextSecondary)
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                            IoTile("Backup JSON", "Simpan / ShareSheet", onExportJsonBackup, Modifier.weight(1f))
-                            IoTile("Restore JSON", "Gabung / ganti DB", onImportJson, Modifier.weight(1f))
+                            IoTile("Ekspor Backup", "Simpan / Share .json", onExportJsonBackup, Modifier.weight(1f))
+                            IoTile("Impor / Pulihkan", "Buka file .json", onImportJson, Modifier.weight(1f))
                         }
                     }
                 }

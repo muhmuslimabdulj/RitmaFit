@@ -52,7 +52,10 @@ import androidx.compose.ui.unit.sp
 import android.app.TimePickerDialog
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.SaveAlt
 import id.ritmafit.app.data.ExerciseCatalog
+import id.ritmafit.app.data.LocalDatabaseSnapshot
 import id.ritmafit.app.engine.MealTextParser
 import id.ritmafit.app.engine.MetEngine
 import id.ritmafit.app.engine.TdeeAdaptiveEngine
@@ -95,6 +98,7 @@ import kotlin.math.roundToInt
 fun RitmaFitBottomSheetHost(
     sheet: ActiveSheet,
     metrics: DashboardMetrics,
+    snapshot: LocalDatabaseSnapshot,
     allProfiles: List<Profile>,
     settings: AppSettings,
     onDismiss: () -> Unit,
@@ -119,6 +123,10 @@ fun RitmaFitBottomSheetHost(
     onNewProfile: () -> Unit,
     onDeleteProfile: (String) -> Unit,
     onSaveProfile: (Profile?, String, Int, Sex, ActivityLevel, Double, Double, Double, Double, Int, Int?) -> Unit,
+    onOpenBackupExport: (profileId: String?) -> Unit,
+    onSaveBackupToDevice: (profileId: String?) -> Unit,
+    onShareBackupFile: (profileId: String?) -> Unit,
+    onTriggerImportJson: () -> Unit,
     onSetWeightUnit: (WeightUnit) -> Unit,
     onSetDistanceUnit: (DistanceUnit) -> Unit,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
@@ -170,14 +178,34 @@ fun RitmaFitBottomSheetHost(
                 is ActiveSheet.WorkoutFeedback -> WorkoutFeedbackSheetContent(sheet.session, onSaveWorkoutFeedback)
                 ActiveSheet.SkipWorkout -> SkipWorkoutSheetContent(metrics, onSaveSkip, onClearSkip)
                 is ActiveSheet.ProfileManager -> ProfileManagerContent(
-                    sheet, metrics, allProfiles, onSwitchProfile, onEditProfile, onNewProfile, onDeleteProfile, onSaveProfile
+                    sheet = sheet,
+                    metrics = metrics,
+                    allProfiles = allProfiles,
+                    onSwitch = onSwitchProfile,
+                    onEdit = onEditProfile,
+                    onNew = onNewProfile,
+                    onDelete = onDeleteProfile,
+                    onSave = onSaveProfile,
+                    onExportProfile = onOpenBackupExport,
+                    onImportJson = onTriggerImportJson
+                )
+                is ActiveSheet.BackupExport -> BackupExportSheetContent(
+                    defaultProfileId = sheet.profileId,
+                    snapshot = snapshot,
+                    onSaveToDevice = onSaveBackupToDevice,
+                    onShareFile = onShareBackupFile,
+                    onOpenImport = onTriggerImportJson
                 )
                 ActiveSheet.Settings -> SettingsContent(
                     metrics, settings, onSetWeightUnit, onSetDistanceUnit, onUpdateSettings,
                     onToggleNotifications, onSendTestNotification, onSaveWeeklyGoals, onResetTdee, onClearDemo
                 )
                 is ActiveSheet.ImportActivityPreview -> ImportActivityContent(sheet, metrics, onConfirmImportActivity)
-                is ActiveSheet.ImportJsonPreview -> ImportJsonContent(sheet.payload, onConfirmRestoreJson)
+                is ActiveSheet.ImportJsonPreview -> ImportJsonPreviewContent(
+                    payload = sheet.payload,
+                    existingProfiles = allProfiles,
+                    onConfirm = onConfirmRestoreJson
+                )
             }
         }
     }
@@ -744,6 +772,7 @@ private fun SkipWorkoutSheetContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProfileManagerContent(
     sheet: ActiveSheet.ProfileManager,
@@ -753,7 +782,9 @@ private fun ProfileManagerContent(
     onEdit: (Profile) -> Unit,
     onNew: () -> Unit,
     onDelete: (String) -> Unit,
-    onSave: (Profile?, String, Int, Sex, ActivityLevel, Double, Double, Double, Double, Int, Int?) -> Unit
+    onSave: (Profile?, String, Int, Sex, ActivityLevel, Double, Double, Double, Double, Int, Int?) -> Unit,
+    onExportProfile: (String?) -> Unit,
+    onImportJson: () -> Unit
 ) {
     if (sheet.editing != null || sheet.creatingNew) {
         val base = sheet.editing
@@ -879,7 +910,7 @@ private fun ProfileManagerContent(
     Spacer(Modifier.height(12.dp))
     allProfiles.forEach { p ->
         val isAct = p.id == metrics.profile.id
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 4.dp)
@@ -887,31 +918,86 @@ private fun ProfileManagerContent(
                 .background(if (isAct) Color(0x16FF6A1A) else Color(0x09FFFFFF))
                 .border(1.dp, if (isAct) Color(0x70FF6A1A) else RfColors.BorderSubtle, RoundedCornerShape(15.dp))
                 .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            AvatarCircle(UnitFormatter.initialsOf(p.name), 36.dp)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(p.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Text("CP1 ${UnitFormatter.formatWeight(p.shortGoalKg, p.weightUnit, 1)} • ${p.baselineTdee} kkal", fontSize = 11.5.sp, color = RfColors.TextMuted)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AvatarCircle(UnitFormatter.initialsOf(p.name), 36.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(p.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = RfColors.TextPrimary)
+                        if (isAct) MetricPill("Aktif", RfColors.OrangeSoft, RfColors.OrangeBright)
+                    }
+                    Text(
+                        "Target ${UnitFormatter.formatWeight(p.longGoalKg, p.weightUnit, 1)} • ${p.baselineTdee} kkal",
+                        fontSize = 11.5.sp,
+                        color = RfColors.TextMuted
+                    )
+                }
             }
-            if (!isAct) {
-                RfChip("Aktifkan", false, onClick = { onSwitch(p.id) })
-                Spacer(Modifier.width(4.dp))
-            }
-            RfChip("Edit", isAct, onClick = { onEdit(p) })
-            if (allProfiles.size > 1) {
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    "✕",
-                    color = RfColors.Danger,
-                    modifier = Modifier.clickable { onDelete(p.id) }.padding(horizontal = 6.dp, vertical = 4.dp)
-                )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (!isAct) {
+                    RfChip("Aktifkan", false, onClick = { onSwitch(p.id) })
+                }
+                RfChip("Edit", isAct, onClick = { onEdit(p) })
+                RfChip("Backup", false, accentPurple = true, onClick = { onExportProfile(p.id) })
+                if (allProfiles.size > 1) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 36.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(RfColors.DangerSoft)
+                            .clickable { onDelete(p.id) }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Text("Hapus", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = RfColors.Danger)
+                    }
+                }
             }
         }
     }
     Spacer(Modifier.height(12.dp))
     PrimaryOrangeButton("+ Tambah Profil Baru", onClick = onNew)
+
+    Spacer(Modifier.height(14.dp))
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0x0BFFFFFF))
+            .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(16.dp))
+            .padding(13.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        EyebrowText("Backup & Pindah Perangkat")
+        Text(
+            "Simpan cadangan file .json atau pulihkan profil dari perangkat lain dengan cepat tanpa login.",
+            fontSize = 12.sp,
+            color = RfColors.TextSecondary,
+            lineHeight = 17.sp
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecondaryDarkButton(
+                text = "Ekspor Backup",
+                onClick = { onExportProfile(metrics.profile.id) },
+                leadingIcon = { Icon(Icons.Rounded.SaveAlt, null, tint = RfColors.TextPrimary, modifier = Modifier.size(16.dp)) },
+                modifier = Modifier.weight(1f).testTag("profile_export_backup_button")
+            )
+            SecondaryDarkButton(
+                text = "Impor Profil",
+                onClick = onImportJson,
+                leadingIcon = { Icon(Icons.Rounded.FileUpload, null, tint = RfColors.VioletText, modifier = Modifier.size(16.dp)) },
+                modifier = Modifier.weight(1f).testTag("profile_import_backup_button")
+            )
+        }
+    }
 }
 
 @Composable
@@ -1145,27 +1231,6 @@ private fun ImportActivityContent(
         text = "Simpan ke Riwayat Latihan",
         onClick = { onConfirm(d) }
     )
-}
-
-@Composable
-private fun ImportJsonContent(
-    payload: BackupPayload,
-    onConfirm: (BackupPayload, Boolean) -> Unit
-) {
-    Text("Konfirmasi Restore JSON", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-    Spacer(Modifier.height(8.dp))
-    FormulaBox(
-        "Profil: ${payload.profiles.size}\n" +
-            "Log Berat: ${payload.weightLogs.size}\n" +
-            "Sesi Latihan: ${payload.workouts.size}\n" +
-            "Catatan Makan: ${payload.intakeLogs.size}\n" +
-            "Air Minum: ${payload.waterLogs.size} | Pinggang: ${payload.waistLogs.size}"
-    )
-    Spacer(Modifier.height(14.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-        SecondaryDarkButton("Gabungkan (Merge)", onClick = { onConfirm(payload, false) }, modifier = Modifier.weight(1f))
-        PrimaryOrangeButton("Ganti Penuh", onClick = { onConfirm(payload, true) }, modifier = Modifier.weight(1f))
-    }
 }
 
 @Composable

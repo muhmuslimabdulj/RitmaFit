@@ -161,7 +161,14 @@ class MainActivity : ComponentActivity() {
 
     private fun launchImport(mode: String) {
         pendingImportMode = mode
-        openDocumentLauncher.launch(
+        val mimeTypes = if (mode == "json") {
+            arrayOf(
+                "application/json",
+                "text/plain",
+                "application/octet-stream",
+                "*/*"
+            )
+        } else {
             arrayOf(
                 "application/gpx+xml",
                 "application/vnd.garmin.tcx+xml",
@@ -169,9 +176,11 @@ class MainActivity : ComponentActivity() {
                 "text/xml",
                 "application/xml",
                 "text/plain",
+                "application/octet-stream",
                 "*/*"
             )
-        )
+        }
+        openDocumentLauncher.launch(mimeTypes)
     }
 
     private fun launchSaveFile(filename: String, content: String, mimeType: String) {
@@ -271,9 +280,6 @@ class MainActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize().background(RfColors.BgRoot)) {
                     Scaffold(
                         containerColor = RfColors.BgRoot,
-                        snackbarHost = {
-                            SnackbarHost(hostState = snackbarHostState)
-                        },
                         topBar = {
                             RitmaTopBar(
                                 profileName = metrics.profile.name,
@@ -400,10 +406,7 @@ class MainActivity : ComponentActivity() {
                                     else shareViaFileProvider("ritmafit_${run.dateKey}.gpx", GpxTcxCodec.generateGpx(run), "application/gpx+xml")
                                 },
                                 onExportJsonBackup = {
-                                    lifecycleScope.launch {
-                                        val json = viewModel.buildBackupJsonString()
-                                        launchSaveFile("ritmafit_backup_${metrics.todayKey}.json", json, "application/json")
-                                    }
+                                    viewModel.openSheet(ActiveSheet.BackupExport(metrics.profile.id))
                                 },
                                 onShareWorkoutGpx = { w ->
                                     shareViaFileProvider("ritmafit_${w.dateKey}_${w.id}.gpx", GpxTcxCodec.generateGpx(w), "application/gpx+xml")
@@ -417,12 +420,36 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // Bottom Sheet native
+                    // Panduan Interaktif Pemula (muncul pertama kali atau dari tombol '?')
+                    val showOnboarding = !snapshot.settings.onboardingCompleted || ui.showGuideOverlay
+                    if (showOnboarding) {
+                        OnboardingOverlay(
+                            profile = metrics.profile,
+                            currentWeightKg = metrics.latestWeight.weightKg,
+                            coachGoal = snapshot.settings.coachGoal,
+                            initialHasDumbbell = snapshot.settings.hasDumbbell,
+                            initialHasJumpRope = snapshot.settings.hasJumpRope,
+                            initialHasTummyTrimmer = snapshot.settings.hasTummyTrimmer,
+                            hasDemoData = snapshot.hasDemoData,
+                            notifEnabled = snapshot.settings.notifEnabled,
+                            isReplayGuide = snapshot.settings.onboardingCompleted,
+                            onToggleNotifications = ::handleToggleNotifications,
+                            onComplete = viewModel::completeOnboarding,
+                            onImportBackup = { launchImport("json") },
+                            onSkip = {
+                                if (snapshot.settings.onboardingCompleted) viewModel.dismissGuideOverlay()
+                                else viewModel.skipOnboarding()
+                            }
+                        )
+                    }
+
+                    // Bottom Sheet native (dirender setelah onboarding agar preview restore dari onboarding selalu tampil di atas)
                     val sheet = ui.activeSheet
                     if (sheet != null) {
                         RitmaFitBottomSheetHost(
                             sheet = sheet,
                             metrics = metrics,
+                            snapshot = snapshot,
                             allProfiles = snapshot.profiles,
                             settings = snapshot.settings,
                             onDismiss = { viewModel.openSheet(null) },
@@ -447,6 +474,25 @@ class MainActivity : ComponentActivity() {
                             onNewProfile = { viewModel.openSheet(ActiveSheet.ProfileManager(creatingNew = true)) },
                             onDeleteProfile = viewModel::deleteProfile,
                             onSaveProfile = viewModel::saveProfile,
+                            onOpenBackupExport = { pid -> viewModel.openSheet(ActiveSheet.BackupExport(pid)) },
+                            onSaveBackupToDevice = { pid ->
+                                lifecycleScope.launch {
+                                    val (filename, json) = viewModel.buildBackupBundle(pid)
+                                    viewModel.openSheet(null)
+                                    launchSaveFile(filename, json, "application/json")
+                                }
+                            },
+                            onShareBackupFile = { pid ->
+                                lifecycleScope.launch {
+                                    val (filename, json) = viewModel.buildBackupBundle(pid)
+                                    viewModel.openSheet(null)
+                                    shareViaFileProvider(filename, json, "application/json")
+                                }
+                            },
+                            onTriggerImportJson = {
+                                viewModel.openSheet(null)
+                                launchImport("json")
+                            },
                             onSetWeightUnit = viewModel::setWeightUnit,
                             onSetDistanceUnit = viewModel::setDistanceUnit,
                             onUpdateSettings = viewModel::updateSettings,
@@ -460,32 +506,18 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    // Panduan Interaktif Pemula (muncul pertama kali atau dari tombol '?')
-                    val showOnboarding = !snapshot.settings.onboardingCompleted || ui.showGuideOverlay
-                    if (showOnboarding) {
-                        OnboardingOverlay(
-                            profile = metrics.profile,
-                            currentWeightKg = metrics.latestWeight.weightKg,
-                            coachGoal = snapshot.settings.coachGoal,
-                            initialHasDumbbell = snapshot.settings.hasDumbbell,
-                            initialHasJumpRope = snapshot.settings.hasJumpRope,
-                            initialHasTummyTrimmer = snapshot.settings.hasTummyTrimmer,
-                            hasDemoData = snapshot.hasDemoData,
-                            notifEnabled = snapshot.settings.notifEnabled,
-                            isReplayGuide = snapshot.settings.onboardingCompleted,
-                            onToggleNotifications = ::handleToggleNotifications,
-                            onComplete = viewModel::completeOnboarding,
-                            onSkip = {
-                                if (snapshot.settings.onboardingCompleted) viewModel.dismissGuideOverlay()
-                                else viewModel.skipOnboarding()
-                            }
-                        )
-                    }
-
                     // Full-screen Guided Session Player (isolated state collection so 1s ticks don't recompose main UI)
                     GuidedPlayerHost(
                         viewModel = viewModel,
                         soundEnabled = snapshot.settings.soundEnabled
+                    )
+
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(bottom = 72.dp, start = 12.dp, end = 12.dp)
                     )
                 }
             }

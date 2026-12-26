@@ -267,7 +267,8 @@ data class AppSettings(
 @Serializable
 data class BackupPayload(
     val app: String = "RitmaFit",
-    val schemaVersion: Int = 2,
+    val schemaVersion: Int = 3,
+    val backupScope: String = "all", // "all" | "profile"
     val exportedAtIso: String = "",
     val activeProfileId: String = "",
     val hasDemoData: Boolean = false,

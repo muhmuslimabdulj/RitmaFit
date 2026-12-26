@@ -192,4 +192,34 @@ interface RitmaFitDao {
         upsertSchedules(schedules)
         upsertMeta(meta)
     }
+
+    @Transaction
+    suspend fun mergeBackupData(
+        meta: AppMetaEntity,
+        profiles: List<ProfileEntity>,
+        weights: List<WeightLogEntity>,
+        workouts: List<WorkoutSessionEntity>,
+        intakes: List<IntakeLogEntity>,
+        schedules: List<WeeklyScheduleEntity>,
+        waterLogs: List<WaterLogEntity> = emptyList(),
+        waistLogs: List<WaistLogEntity> = emptyList(),
+        clearDemoBeforeMerge: Boolean = false
+    ) {
+        if (clearDemoBeforeMerge) {
+            deleteDemoWeights()
+            deleteDemoWorkouts()
+            deleteDemoIntakes()
+            deleteDemoWater()
+            deleteDemoWaist()
+            deleteDemoProfiles()
+        }
+        upsertProfiles(profiles)
+        upsertWeights(weights)
+        upsertWorkouts(workouts)
+        upsertIntakes(intakes)
+        upsertWaterLogs(waterLogs)
+        upsertWaistLogs(waistLogs)
+        upsertSchedules(schedules)
+        upsertMeta(meta)
+    }
 }
