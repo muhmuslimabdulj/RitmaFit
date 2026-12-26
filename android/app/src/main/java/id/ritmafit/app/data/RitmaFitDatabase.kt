@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WaistLogEntity::class,
         WeeklyScheduleEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class RitmaFitDatabase : RoomDatabase() {
@@ -76,6 +76,12 @@ abstract class RitmaFitDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE profiles ADD COLUMN activityLevel TEXT NOT NULL DEFAULT 'LIGHT'")
+            }
+        }
+
         @Volatile
         private var INSTANCE: RitmaFitDatabase? = null
 
@@ -86,7 +92,7 @@ abstract class RitmaFitDatabase : RoomDatabase() {
                     RitmaFitDatabase::class.java,
                     DB_NAME
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .build()
                     .also { INSTANCE = it }

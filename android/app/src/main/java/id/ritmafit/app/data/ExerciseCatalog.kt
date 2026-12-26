@@ -701,9 +701,110 @@ object ExerciseCatalog {
             )
         }
 
-    fun estimatePresetDurationSec(preset: RoutinePreset, scale: Double = 1.0): Int =
-        buildSessionSteps(preset, scale).sumOf { step ->
+    /** Mengembalikan kunci alat khusus yang dibutuhkan ("dumbbell", "jump_rope", "tummy_trimmer"), atau null jika tanpa alat. */
+    fun requiredEquipmentKey(ex: ExerciseDef): String? = when {
+        ex.id.startsWith("dumbbell-") || ex.equipment.contains("dumbbell", ignoreCase = true) -> "dumbbell"
+        ex.id == "jump-rope" -> "jump_rope"
+        ex.id == "tummy-trimmer" -> "tummy_trimmer"
+        else -> null
+    }
+
+    fun isAvailableForEquipment(
+        ex: ExerciseDef,
+        hasDumbbell: Boolean,
+        hasJumpRope: Boolean,
+        hasTummyTrimmer: Boolean
+    ): Boolean = when (requiredEquipmentKey(ex)) {
+        "dumbbell" -> hasDumbbell
+        "jump_rope" -> hasJumpRope
+        "tummy_trimmer" -> hasTummyTrimmer
+        else -> true
+    }
+
+    /**
+     * Memilih gerakan pengganti terbaik tanpa alat (atau sesuai alat yang dimiliki) dengan target otot utama paling mirip.
+     */
+    fun findSmartReplacement(
+        ex: ExerciseDef,
+        hasDumbbell: Boolean,
+        hasJumpRope: Boolean,
+        hasTummyTrimmer: Boolean
+    ): ExerciseDef {
+        if (isAvailableForEquipment(ex, hasDumbbell, hasJumpRope, hasTummyTrimmer)) return ex
+        val directMap = mapOf(
+            "jump-rope" to "high-knees",
+            "tummy-trimmer" to "dead-bug",
+            "dumbbell-goblet-squat" to "bodyweight-squat",
+            "dumbbell-floor-press" to "incline-knee-push-up",
+            "dumbbell-bent-over-row" to "superman-hold",
+            "dumbbell-rdl" to "glute-bridge",
+            "dumbbell-shoulder-press" to "push-up",
+            "dumbbell-bicep-curl" to "plank",
+            "dumbbell-tricep-extension" to "incline-knee-push-up"
+        )
+        directMap[ex.id]?.let { byId[it] }?.let { cand ->
+            if (isAvailableForEquipment(cand, hasDumbbell, hasJumpRope, hasTummyTrimmer)) return cand
+        }
+        val pool = exercises.filter { it.id != ex.id && isAvailableForEquipment(it, hasDumbbell, hasJumpRope, hasTummyTrimmer) }
+        return pool.maxByOrNull { cand ->
+            val overlap = cand.primaryMuscles.count { it in ex.primaryMuscles } * 3 +
+                cand.secondaryMuscles.count { it in ex.primaryMuscles }
+            val sameCat = if (cand.category == ex.category) 2 else 0
+            overlap + sameCat
+        } ?: byId["bodyweight-squat"] ?: exercises.first()
+    }
+
+    /**
+     * Membangun daftar langkah sesi yang otomatis menyesuaikan peralatan yang dimiliki pengguna.
+     */
+    fun buildAdaptedSessionSteps(
+        preset: RoutinePreset,
+        scale: Double = 1.0,
+        hasDumbbell: Boolean,
+        hasJumpRope: Boolean,
+        hasTummyTrimmer: Boolean
+    ): List<SessionTimelineStep> = preset.steps.mapNotNull { s ->
+        val rawEx = byId[s.exerciseId] ?: return@mapNotNull null
+        val ex = findSmartReplacement(rawEx, hasDumbbell, hasJumpRope, hasTummyTrimmer)
+        SessionTimelineStep(
+            exerciseId = ex.id,
+            name = ex.name,
+            category = ex.category,
+            met = ex.met,
+            unilateral = ex.unilateral,
+            workSec = max(10, (s.workSec * scale).roundToInt()),
+            restSec = max(0, (s.restSec * if (scale < 1.0) 0.85 else 1.0).roundToInt()),
+            cue = ex.cue
+        )
+    }
+
+    /** Urutkan kandidat pengganti terbaik (otot mirip & sesuai alat ditaruh paling atas). */
+    fun sortedAlternativesFor(
+        currentExId: String,
+        hasDumbbell: Boolean,
+        hasJumpRope: Boolean,
+        hasTummyTrimmer: Boolean
+    ): List<ExerciseDef> {
+        val current = byId[currentExId]
+        return exercises
+            .filter { it.id != currentExId }
+            .sortedByDescending { cand ->
+                val availScore = if (isAvailableForEquipment(cand, hasDumbbell, hasJumpRope, hasTummyTrimmer)) 100 else 0
+                val muscleScore = if (current != null) {
+                    cand.primaryMuscles.count { it in current.primaryMuscles } * 12 +
+                        cand.secondaryMuscles.count { it in current.primaryMuscles } * 4 +
+                        if (cand.category == current.category) 6 else 0
+                } else 0
+                availScore + muscleScore
+            }
+    }
+
+    fun estimateStepsDurationSec(steps: List<SessionTimelineStep>): Int =
+        steps.sumOf { step ->
             val active = if (step.unilateral) step.workSec * 2 + 3 else step.workSec
             active + step.restSec
         }
+
+    fun estimatePresetDurationSec(preset: RoutinePreset, scale: Double = 1.0): Int =
+        estimateStepsDurationSec(buildSessionSteps(preset, scale))
 }

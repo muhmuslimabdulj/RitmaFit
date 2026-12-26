@@ -1,5 +1,6 @@
 package id.ritmafit.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,17 +18,26 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EventBusy
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Scale
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,8 +60,8 @@ import id.ritmafit.app.ui.theme.RfColors
 import id.ritmafit.app.ui.theme.tabularStyle
 
 /**
- * Kartu Coach Pribadi Hari Ini — ramah pemula, membimbing langkah demi langkah,
- * mendukung Skip/Istirahat dinamis, dan semua langkah harian bisa diedit kapan saja.
+ * Kartu Coach Pribadi Hari Ini — ramping, fokus pada 1 aksi utama yang jelas,
+ * dengan pengaturan Kondisi/Tujuan serta Evaluasi 7 Hari yang dapat dibuka 1 ketuk.
  */
 @Composable
 fun CoachAssistantCard(
@@ -67,6 +77,9 @@ fun CoachAssistantCard(
     onOpenExercise: (String) -> Unit,
     onToggleReasons: () -> Unit
 ) {
+    var showModePicker by rememberSaveable { mutableStateOf(false) }
+    var showCoachDetails by rememberSaveable { mutableStateOf(false) }
+
     val (modeBg, modeFg) = when (plan.mode) {
         RecommendationEngine.CoachMode.RECOVERY_DELOAD,
         RecommendationEngine.CoachMode.CAUTION_LIGHT -> RfColors.WarnSoft to RfColors.Warn
@@ -81,19 +94,19 @@ fun CoachAssistantCard(
     val totalSteps = plan.todayChecklist.size.coerceAtLeast(1)
 
     BentoCard(variant = "warm", padding = 16.dp) {
-        // Header ramah dengan progres langkah harian
+        // Header ringkas
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                EyebrowText("Coach Pribadimu")
+                EyebrowText("Rencana Hari Ini")
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = buildString {
                         append(plan.mode.badgeId)
-                        if (plan.consecutiveActiveDays > 0) append(" • ${plan.consecutiveActiveDays} hr beruntun")
+                        if (plan.consecutiveActiveDays > 0) append(" • ${plan.consecutiveActiveDays} hr aktif")
                     },
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
@@ -107,7 +120,97 @@ fun CoachAssistantCard(
             )
         }
 
+        // Bar ringkas Tujuan & Kondisi (bisa dibuka 1 ketuk untuk ubah)
         Spacer(Modifier.height(10.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 44.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0x0DFFFFFF))
+                .border(1.dp, if (showModePicker) Color(0x667C5CFF) else RfColors.BorderSubtle, RoundedCornerShape(12.dp))
+                .clickable { showModePicker = !showModePicker }
+                .padding(horizontal = 11.dp, vertical = 8.dp)
+                .testTag("coach_mode_bar")
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Rounded.Tune, contentDescription = null, tint = Color(0xFFC4B5FD), modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = "${coachGoal.labelId} • Kondisi ${readiness.labelId}",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = RfColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (showModePicker) "Tutup" else "Ubah",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFFC4B5FD)
+                )
+                Icon(
+                    if (showModePicker) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = Color(0xFFC4B5FD),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+
+        AnimatedVisibility(visible = showModePicker) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(Color(0x0AFFFFFF))
+                    .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(13.dp))
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                EyebrowText("Kondisi Badan Hari Ini")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    ReadinessLevel.entries.forEach { lvl ->
+                        RfChip(
+                            label = lvl.labelId,
+                            selected = readiness == lvl,
+                            accentPurple = true,
+                            onClick = { onSelectReadiness(lvl) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                EyebrowText("Fokus Tujuan")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CoachGoal.entries.forEach { g ->
+                        CompactPill(
+                            label = g.labelId,
+                            selected = coachGoal == g,
+                            onClick = { onSelectGoal(g) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                if (plan.goalStrategySummary.isNotBlank()) {
+                    Text(
+                        text = plan.goalStrategySummary,
+                        fontSize = 11.2.sp,
+                        color = RfColors.TextMuted,
+                        lineHeight = 15.5.sp
+                    )
+                }
+            }
+        }
+
+        // Rekomendasi utama
+        Spacer(Modifier.height(12.dp))
         Text(
             text = plan.headline,
             fontSize = 18.sp,
@@ -123,55 +226,63 @@ fun CoachAssistantCard(
             lineHeight = 19.sp
         )
 
-        Spacer(Modifier.height(12.dp))
-        EyebrowText("Kondisi Badan Hari Ini")
-        Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            ReadinessLevel.entries.forEach { lvl ->
-                RfChip(
-                    label = lvl.labelId,
-                    selected = readiness == lvl,
-                    accentPurple = true,
-                    onClick = { onSelectReadiness(lvl) },
-                    modifier = Modifier.weight(1f)
-                )
+        Spacer(Modifier.height(11.dp))
+        if (plan.previewExerciseNames.isNotEmpty() || plan.primaryAction.estimatedMinutes > 0) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(Color(0x0DFFFFFF))
+                    .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(13.dp))
+                    .padding(horizontal = 11.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val isNoEquip = plan.equipmentNeededLabel.startsWith("Tanpa alat")
+                    MetricPill(
+                        text = plan.equipmentNeededLabel,
+                        bgColor = if (isNoEquip) RfColors.GoodSoft else RfColors.PurpleSoft,
+                        textColor = if (isNoEquip) RfColors.Good else RfColors.VioletText
+                    )
+                    if (plan.primaryAction.estimatedMinutes > 0 || plan.primaryAction.estimatedKcal > 0) {
+                        Text(
+                            "±${plan.primaryAction.estimatedMinutes} mnt • ±${plan.primaryAction.estimatedKcal} kkal",
+                            style = tabularStyle(11.5f, FontWeight.SemiBold, RfColors.OrangeBright)
+                        )
+                    }
+                }
+                if (plan.previewExerciseNames.isNotEmpty()) {
+                    val shown = plan.previewExerciseNames.take(4).joinToString(" • ")
+                    val more = (plan.previewExerciseNames.size - 4).coerceAtLeast(0)
+                    Text(
+                        text = "Isi sesi: $shown${if (more > 0) " +$more lainnya" else ""}",
+                        fontSize = 11.8.sp,
+                        color = RfColors.TextPrimary,
+                        lineHeight = 16.sp
+                    )
+                }
             }
+            Spacer(Modifier.height(9.dp))
         }
 
-        Spacer(Modifier.height(10.dp))
-        EyebrowText("Fokus Tujuan")
-        Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            CoachGoal.entries.forEach { g ->
-                CompactPill(
-                    label = g.labelId,
-                    selected = coachGoal == g,
-                    onClick = { onSelectGoal(g) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
+        // Ikon CTA jujur sesuai jenis aksi (Play hanya untuk timer terpandu!)
+        val primaryIcon = when (plan.primaryAction.type) {
+            RecommendationEngine.ActionType.START_PRESET -> Icons.Rounded.PlayArrow
+            RecommendationEngine.ActionType.LOG_RUN -> Icons.AutoMirrored.Rounded.DirectionsRun
+            RecommendationEngine.ActionType.LOG_WEIGHT,
+            RecommendationEngine.ActionType.EDIT_WEIGHT -> Icons.Rounded.Scale
+            RecommendationEngine.ActionType.LOG_MEAL -> Icons.Rounded.Restaurant
+            RecommendationEngine.ActionType.LOG_WATER -> Icons.Rounded.WaterDrop
+            else -> Icons.Rounded.Edit
         }
-
-        Spacer(Modifier.height(12.dp))
-        if (plan.primaryAction.estimatedMinutes > 0 || plan.primaryAction.estimatedKcal > 0) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    "Durasi ±${plan.primaryAction.estimatedMinutes} menit",
-                    fontSize = 11.5.sp,
-                    color = RfColors.TextSecondary
-                )
-                Text(
-                    "±${plan.primaryAction.estimatedKcal} kkal",
-                    style = tabularStyle(12f, FontWeight.SemiBold, RfColors.OrangeBright)
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-        }
-
         PrimaryOrangeButton(
             text = plan.primaryAction.buttonLabel,
             onClick = { onExecuteAction(plan.primaryAction) },
-            leadingIcon = { Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(20.dp)) },
+            leadingIcon = { Icon(primaryIcon, null, tint = Color.White, modifier = Modifier.size(19.dp)) },
             modifier = Modifier.testTag("coach_primary_cta")
         )
 
@@ -186,7 +297,7 @@ fun CoachAssistantCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
                 modifier = Modifier
-                    .weight(1.1f)
+                    .weight(1.05f)
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(if (skipped != null) RfColors.PurpleSoft else Color(0x0BFFFFFF))
@@ -238,227 +349,259 @@ fun CoachAssistantCard(
             }
         }
 
-        // Pratinjau dinamis Rencana Besok
-        if (plan.tomorrowPreview.isNotBlank()) {
-            Spacer(Modifier.height(10.dp))
-            Row(
-                verticalAlignment = Alignment.Top,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(Color(0x167C5CFF))
-                    .border(1.dp, Color(0x367C5CFF), RoundedCornerShape(13.dp))
-                    .padding(horizontal = 11.dp, vertical = 9.dp)
-            ) {
-                Icon(
-                    Icons.Rounded.Schedule,
-                    contentDescription = null,
-                    tint = Color(0xFFC4B5FD),
-                    modifier = Modifier.size(16.dp).padding(top = 1.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "Rencana Coach untuk Besok",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFC4B5FD)
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        plan.tomorrowPreview,
-                        fontSize = 11.8.sp,
-                        color = RfColors.TextPrimary,
-                        lineHeight = 16.5.sp
-                    )
-                }
-            }
-        }
-
-        // Checklist 4 langkah harian (semua tetap bisa diketuk untuk ubah/tambah!)
-        Spacer(Modifier.height(14.dp))
+        // Toggle detail Coach (Evaluasi 7 hari, Rencana besok, Saran & Alasan)
+        Spacer(Modifier.height(10.dp))
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 42.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(Color(0x08FFFFFF))
+                .clickable { showCoachDetails = !showCoachDetails }
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .testTag("coach_details_toggle"),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            EyebrowText("Checklist Hari Ini ($doneSteps/$totalSteps)")
-            Text("Ketuk untuk catat / ubah", fontSize = 10.5.sp, color = RfColors.TextMuted)
-        }
-        Spacer(Modifier.height(6.dp))
-        SegmentedProgressBar(ratio = doneSteps.toFloat() / totalSteps.toFloat())
-        Spacer(Modifier.height(8.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            plan.todayChecklist.forEach { step ->
-                val pillText = step.secondaryLabel ?: if (!step.done && step.action != null) {
-                    step.action.buttonLabel.split(" ").first()
-                } else null
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 52.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(if (step.done) Color(0x1434D399) else Color(0x0AFFFFFF))
-                        .border(1.dp, if (step.done) Color(0x3834D399) else RfColors.BorderSubtle, RoundedCornerShape(13.dp))
-                        .clickable(enabled = step.action != null) { step.action?.let(onExecuteAction) }
-                        .padding(horizontal = 11.dp, vertical = 9.dp)
-                        .testTag("checklist_step_${step.number}")
-                ) {
-                    Icon(
-                        if (step.done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                        contentDescription = if (step.done) "Selesai" else "Belum selesai",
-                        tint = if (step.done) RfColors.Good else RfColors.TextMuted,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(9.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = "${step.number}. ${step.title}",
-                            fontSize = 12.8.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (step.done) RfColors.Good else RfColors.TextPrimary
-                        )
-                        Text(
-                            step.subtitle,
-                            fontSize = 11.3.sp,
-                            color = RfColors.TextSecondary,
-                            lineHeight = 15.5.sp
-                        )
-                    }
-                    if (pillText != null && step.action != null) {
-                        Spacer(Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(if (step.done) Color(0x18FFFFFF) else RfColors.OrangeSoft)
-                                .padding(horizontal = 9.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                text = pillText,
-                                color = if (step.done) RfColors.TextPrimary else RfColors.OrangeBright,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Rounded.AutoAwesome, null, tint = RfColors.TextMuted, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "Status: ${plan.loadStatusLabel} • Evaluasi & Saran Coach",
+                    fontSize = 11.4.sp,
+                    color = RfColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
+            Icon(
+                if (showCoachDetails) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = if (showCoachDetails) "Tutup detail Coach" else "Buka detail Coach",
+                tint = Color(0xFFC4B5FD),
+                modifier = Modifier.size(18.dp)
+            )
         }
 
-        // Saran Pintar Coach (makan, air, pengingat, beban otot, dll.)
-        if (plan.gaps.isNotEmpty()) {
-            Spacer(Modifier.height(14.dp))
-            EyebrowText("Saran Coach Hari Ini")
-            Spacer(Modifier.height(6.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                plan.gaps.forEach { gap ->
-                    val dotColor = when (gap.severity) {
-                        RecommendationEngine.GapSeverity.HIGH -> RfColors.Danger
-                        RecommendationEngine.GapSeverity.MEDIUM -> RfColors.Warn
-                        RecommendationEngine.GapSeverity.GOOD -> RfColors.Good
-                        RecommendationEngine.GapSeverity.INFO -> RfColors.Purple
-                    }
+        AnimatedVisibility(visible = showCoachDetails) {
+            Column(modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                // Pratinjau dinamis Rencana Besok
+                if (plan.tomorrowPreview.isNotBlank()) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalAlignment = Alignment.Top,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(13.dp))
-                            .background(Color(0x09FFFFFF))
-                            .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(13.dp))
+                            .background(Color(0x167C5CFF))
+                            .border(1.dp, Color(0x367C5CFF), RoundedCornerShape(13.dp))
                             .padding(horizontal = 11.dp, vertical = 9.dp)
                     ) {
-                        Box(
-                            Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(dotColor)
+                        Icon(
+                            Icons.Rounded.Schedule,
+                            contentDescription = null,
+                            tint = Color(0xFFC4B5FD),
+                            modifier = Modifier.size(16.dp).padding(top = 1.dp)
                         )
-                        Spacer(Modifier.width(9.dp))
+                        Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(gap.title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
-                            Text(gap.detail, fontSize = 11.5.sp, color = RfColors.TextSecondary, lineHeight = 16.sp)
+                            Text(
+                                "Rencana Coach untuk Besok",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFC4B5FD)
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                plan.tomorrowPreview,
+                                fontSize = 11.8.sp,
+                                color = RfColors.TextPrimary,
+                                lineHeight = 16.5.sp
+                            )
                         }
-                        if (gap.fixLabel != null && gap.fixAction != null) {
-                            Spacer(Modifier.width(6.dp))
-                            Box(
-                                contentAlignment = Alignment.Center,
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
+
+                // Evaluasi 7 Hari Terakhir (faktual & realistis)
+                val wr = plan.weeklyReview
+                if (wr != null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0x0BFFFFFF))
+                            .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(14.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            EyebrowText("Evaluasi 7 Hari Terakhir")
+                            Text(wr.trend7dText, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = RfColors.VioletText)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            WeeklyStatMini(
+                                label = "Sesi",
+                                value = "${wr.sessionsDone}/${wr.sessionsGoal}",
+                                modifier = Modifier.weight(1f)
+                            )
+                            WeeklyStatMini(
+                                label = "Otot Aktif",
+                                value = "${wr.activeMuscleGroups}/${wr.totalMuscleGroups}",
+                                modifier = Modifier.weight(1f)
+                            )
+                            WeeklyStatMini(
+                                label = "Rata² Makan",
+                                value = wr.avgDailyIntakeKcal?.let { "$it kkal" } ?: "—",
+                                modifier = Modifier.weight(1.15f)
+                            )
+                        }
+                        Text(
+                            text = wr.takeaway,
+                            fontSize = 11.6.sp,
+                            color = RfColors.TextSecondary,
+                            lineHeight = 16.5.sp
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
+
+                // Saran Pintar Coach
+                if (plan.gaps.isNotEmpty()) {
+                    EyebrowText("Catatan & Saran Coach")
+                    Spacer(Modifier.height(6.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        plan.gaps.forEach { gap ->
+                            val dotColor = when (gap.severity) {
+                                RecommendationEngine.GapSeverity.HIGH -> RfColors.Danger
+                                RecommendationEngine.GapSeverity.MEDIUM -> RfColors.Warn
+                                RecommendationEngine.GapSeverity.GOOD -> RfColors.Good
+                                RecommendationEngine.GapSeverity.INFO -> RfColors.Purple
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(RfColors.OrangeSoft)
-                                    .clickable { onExecuteAction(gap.fixAction) }
-                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(Color(0x09FFFFFF))
+                                    .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(13.dp))
+                                    .padding(horizontal = 11.dp, vertical = 9.dp)
                             ) {
-                                Text(gap.fixLabel, color = RfColors.OrangeBright, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Box(
+                                    Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(dotColor)
+                                )
+                                Spacer(Modifier.width(9.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(gap.title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
+                                    Text(gap.detail, fontSize = 11.5.sp, color = RfColors.TextSecondary, lineHeight = 16.sp)
+                                }
+                                if (gap.fixLabel != null && gap.fixAction != null) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(RfColors.OrangeSoft)
+                                            .clickable { onExecuteAction(gap.fixAction) }
+                                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                                    ) {
+                                        Text(gap.fixLabel, color = RfColors.OrangeBright, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
                             }
                         }
                     }
+                    Spacer(Modifier.height(10.dp))
                 }
-            }
-        }
 
-        // Gerakan Pilihan (tampilkan jika tidak sedang izin istirahat)
-        if (plan.recommendedExercises.isNotEmpty() && plan.mode != RecommendationEngine.CoachMode.SKIPPED_TODAY) {
-            Spacer(Modifier.height(14.dp))
-            EyebrowText("Gerakan Pilihan Untukmu")
-            Spacer(Modifier.height(6.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                plan.recommendedExercises.forEach { ex ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0x0BFFFFFF))
-                            .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(12.dp))
-                            .clickable { onOpenExercise(ex.exerciseId) }
-                            .padding(horizontal = 11.dp, vertical = 8.dp)
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(ex.name, fontSize = 12.8.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
-                            Text(ex.reason, fontSize = 11.2.sp, color = RfColors.TextMuted)
+                // Gerakan Pilihan
+                if (plan.recommendedExercises.isNotEmpty() && plan.mode != RecommendationEngine.CoachMode.SKIPPED_TODAY) {
+                    EyebrowText("Gerakan Pilihan Untukmu")
+                    Spacer(Modifier.height(6.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        plan.recommendedExercises.forEach { ex ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0x0BFFFFFF))
+                                    .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(12.dp))
+                                    .clickable { onOpenExercise(ex.exerciseId) }
+                                    .padding(horizontal = 11.dp, vertical = 8.dp)
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(ex.name, fontSize = 12.8.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
+                                    Text(ex.reason, fontSize = 11.2.sp, color = RfColors.TextMuted)
+                                }
+                                MetricPill("±${ex.estimatedKcal10Min} kkal/10m", RfColors.PurpleSoft, Color(0xFFC4B5FD))
+                            }
                         }
-                        MetricPill("±${ex.estimatedKcal10Min} kkal/10m", RfColors.PurpleSoft, Color(0xFFC4B5FD))
                     }
+                    Spacer(Modifier.height(8.dp))
                 }
-            }
-        }
 
-        // Alasan transparan ringkas
-        Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.AutoAwesome, null, tint = RfColors.TextMuted, modifier = Modifier.size(13.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Skor Kesiapan ${plan.readinessScore}/100", fontSize = 11.sp, color = RfColors.TextMuted)
-            }
-            Text(
-                if (showReasons) "Tutup alasan" else "Kenapa dipilih ini?",
-                color = Color(0xFFC4B5FD),
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onToggleReasons)
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
-            )
-        }
-        if (showReasons) {
-            Spacer(Modifier.height(6.dp))
-            FormulaBox(
-                buildString {
-                    plan.reasons.forEach { append("• $it\n") }
-                    append("Saran 7 hari: ${plan.next7DaysTip}")
+                // Alasan transparan ringkas
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Text(
+                        if (showReasons) "Tutup dasar pertimbangan" else "Lihat dasar pertimbangan",
+                        color = Color(0xFFC4B5FD),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onToggleReasons)
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    )
                 }
-            )
+                if (showReasons) {
+                    Spacer(Modifier.height(6.dp))
+                    FormulaBox(
+                        buildString {
+                            plan.reasons.forEach { append("• $it\n") }
+                            append("Saran 7 hari: ${plan.next7DaysTip}")
+                        }
+                    )
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun WeeklyStatMini(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0x0DFFFFFF))
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+    ) {
+        Text(label, fontSize = 10.sp, color = RfColors.TextMuted, maxLines = 1)
+        Spacer(Modifier.height(1.dp))
+        Text(
+            value,
+            style = tabularStyle(12.2f, FontWeight.SemiBold, RfColors.TextPrimary),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

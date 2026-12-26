@@ -5,6 +5,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import id.ritmafit.app.engine.GpxTcxCodec
+import id.ritmafit.app.model.ActivityLevel
 import id.ritmafit.app.model.AppSettings
 import id.ritmafit.app.model.DaySchedule
 import id.ritmafit.app.model.DistanceUnit
@@ -42,6 +43,7 @@ data class ProfileEntity(
     val shortGoalKg: Double,
     val longGoalKg: Double,
     val baselineTdee: Int,
+    val activityLevel: String = ActivityLevel.LIGHT.name,
     val estimatedDailyIntakeKcal: Int?,
     val weeklyWeightLogsGoal: Int,
     val weeklySessionsGoal: Int,
@@ -212,6 +214,7 @@ fun ProfileEntity.toDomain() = Profile(
     shortGoalKg = shortGoalKg,
     longGoalKg = longGoalKg,
     baselineTdee = baselineTdee,
+    activityLevel = runCatching { ActivityLevel.valueOf(activityLevel) }.getOrDefault(ActivityLevel.LIGHT),
     estimatedDailyIntakeKcal = estimatedDailyIntakeKcal,
     weeklyWeightLogsGoal = weeklyWeightLogsGoal,
     weeklySessionsGoal = weeklySessionsGoal,
@@ -228,7 +231,8 @@ fun ProfileEntity.toDomain() = Profile(
 fun Profile.toEntity() = ProfileEntity(
     id = id, name = name, age = age, sex = sex.name, heightCm = heightCm,
     startWeightKg = startWeightKg, shortGoalKg = shortGoalKg, longGoalKg = longGoalKg,
-    baselineTdee = baselineTdee, estimatedDailyIntakeKcal = estimatedDailyIntakeKcal,
+    baselineTdee = baselineTdee, activityLevel = activityLevel.name,
+    estimatedDailyIntakeKcal = estimatedDailyIntakeKcal,
     weeklyWeightLogsGoal = weeklyWeightLogsGoal, weeklySessionsGoal = weeklySessionsGoal,
     weeklyDistanceGoalKm = weeklyDistanceGoalKm,
     dailyCalorieTargetKcal = dailyCalorieTargetKcal,

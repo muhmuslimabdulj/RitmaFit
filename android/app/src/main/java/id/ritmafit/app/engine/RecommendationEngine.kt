@@ -4,6 +4,8 @@ import id.ritmafit.app.data.ExerciseCatalog
 import id.ritmafit.app.model.CoachGoal
 import id.ritmafit.app.model.DaySkipLog
 import id.ritmafit.app.model.ExerciseCategory
+import id.ritmafit.app.model.ExerciseDef
+import id.ritmafit.app.model.IntakeLog
 import id.ritmafit.app.model.MuscleGroup
 import id.ritmafit.app.model.Profile
 import id.ritmafit.app.model.ReadinessLevel
@@ -99,6 +101,19 @@ object RecommendationEngine {
         val secondaryLabel: String? = null
     )
 
+    data class WeeklyReviewSummary(
+        val sessionsDone: Int,
+        val sessionsGoal: Int,
+        val weightDaysLogged: Int,
+        val avgDailyIntakeKcal: Int?,
+        val intakeDaysLogged: Int,
+        val targetCalorieKcal: Int,
+        val activeMuscleGroups: Int,
+        val totalMuscleGroups: Int,
+        val trend7dText: String,
+        val takeaway: String
+    )
+
     data class DailyGuidePlan(
         val mode: CoachMode,
         val headline: String,
@@ -111,8 +126,13 @@ object RecommendationEngine {
         val next7DaysTip: String,
         val tomorrowPreview: String,
         val consecutiveActiveDays: Int,
-        val readinessScore: Int, // 0..100 estimasi sederhana deterministik
-        val todaySkip: DaySkipLog? = null
+        val readinessScore: Int, // dipertahankan untuk kompatibilitas internal
+        val todaySkip: DaySkipLog? = null,
+        val previewExerciseNames: List<String> = emptyList(),
+        val equipmentNeededLabel: String = "Tanpa alat",
+        val loadStatusLabel: String = "Beban Aman",
+        val goalStrategySummary: String = "",
+        val weeklyReview: WeeklyReviewSummary? = null
     )
 
     fun countConsecutiveActiveDays(workouts: List<WorkoutSession>, todayKey: String): Int {
@@ -127,17 +147,32 @@ object RecommendationEngine {
         return streak
     }
 
-    private fun estimatePresetMetrics(preset: RoutinePreset, scale: Double, activeWeightKg: Double): Pair<Int, Int> {
-        val durMin = max(1, (ExerciseCatalog.estimatePresetDurationSec(preset, scale) / 60.0).roundToInt())
-        val segs = ExerciseCatalog.buildSessionSteps(preset, scale)
-            .map { WorkoutSegment(it.exerciseId, it.name, it.met, it.workSec * if (it.unilateral) 2 else 1) }
+    private fun estimatePresetMetrics(
+        preset: RoutinePreset,
+        scale: Double,
+        activeWeightKg: Double,
+        hasDumbbell: Boolean,
+        hasJumpRope: Boolean,
+        hasTummyTrimmer: Boolean
+    ): Pair<Int, Int> {
+        val steps = ExerciseCatalog.buildAdaptedSessionSteps(preset, scale, hasDumbbell, hasJumpRope, hasTummyTrimmer)
+        val durMin = max(1, (ExerciseCatalog.estimateStepsDurationSec(steps) / 60.0).roundToInt())
+        val segs = steps.map { WorkoutSegment(it.exerciseId, it.name, it.met, it.workSec * if (it.unilateral) 2 else 1) }
         val kcal = MetEngine.calculateSessionCalories(segs, activeWeightKg).kcal
         return durMin to kcal
     }
 
-    private fun presetAction(label: String, presetId: String, scale: Double, activeWeightKg: Double): CoachAction {
+    private fun presetAction(
+        label: String,
+        presetId: String,
+        scale: Double,
+        activeWeightKg: Double,
+        hasDumbbell: Boolean,
+        hasJumpRope: Boolean,
+        hasTummyTrimmer: Boolean
+    ): CoachAction {
         val preset = ExerciseCatalog.findPreset(presetId)
-        val (mins, kcal) = estimatePresetMetrics(preset, scale, activeWeightKg)
+        val (mins, kcal) = estimatePresetMetrics(preset, scale, activeWeightKg, hasDumbbell, hasJumpRope, hasTummyTrimmer)
         return CoachAction(
             type = ActionType.START_PRESET,
             buttonLabel = label,
@@ -163,12 +198,19 @@ object RecommendationEngine {
         targetMuscles: List<MuscleGroup>,
         activeWeightKg: Double,
         preferLowImpact: Boolean,
-        categoryFilter: ExerciseCategory? = null
+        categoryFilter: ExerciseCategory? = null,
+        hasDumbbell: Boolean = false,
+        hasJumpRope: Boolean = false,
+        hasTummyTrimmer: Boolean = false
     ): List<ExercisePick> {
-        val candidates = ExerciseCatalog.exercises.filter { ex ->
+        val allMatching = ExerciseCatalog.exercises.filter { ex ->
             (categoryFilter == null || ex.category == categoryFilter) &&
                 (!preferLowImpact || ex.met <= 6.5)
         }
+        val availMatching = allMatching.filter {
+            ExerciseCatalog.isAvailableForEquipment(it, hasDumbbell, hasJumpRope, hasTummyTrimmer)
+        }
+        val candidates = availMatching.ifEmpty { allMatching }
         val scored = candidates.map { ex ->
             val primHits = ex.primaryMuscles.filter { it in targetMuscles }
             val secHits = ex.secondaryMuscles.filter { it in targetMuscles }
@@ -190,6 +232,46 @@ object RecommendationEngine {
                 else -> "Efektif jaga kebugaran harian"
             }
             ExercisePick(ex.id, ex.name, ex.met, reason, kcal10)
+        }
+    }
+
+    /**
+     * Penjelasan ilmiah ringkas & transparan kenapa gerakan tertentu dipilih dalam sesi ini
+     * (berdasarkan struktur sesi, beban otot 7 hari, tujuan latihan, dan adaptasi alat).
+     */
+    fun explainExerciseChoice(
+        ex: ExerciseDef,
+        muscleLoad: LoadAndPlateauEngine.MuscleLoadSummary,
+        stepIndex: Int,
+        totalSteps: Int,
+        coachGoal: CoachGoal,
+        wasAutoSwappedFrom: String? = null
+    ): String {
+        val swapPrefix = if (!wasAutoSwappedFrom.isNullOrBlank()) {
+            "Diganti otomatis (tanpa alat) dari $wasAutoSwappedFrom. "
+        } else ""
+        if (stepIndex == 0 && (ex.category == ExerciseCategory.KARDIO || ex.category == ExerciseCategory.MOBILITAS)) {
+            return "${swapPrefix}Pemanasan awal: naikkan suhu otot, aliran darah, dan siapkan sendi sebelum masuk gerakan inti."
+        }
+        if (stepIndex == totalSteps - 1 && totalSteps > 2 && ex.category == ExerciseCategory.MOBILITAS) {
+            return "${swapPrefix}Pendinginan akhir: bantu turunkan detak jantung bertahap & cegah otot kaku besok."
+        }
+        val primLoads = ex.primaryMuscles.map { mg -> mg to (muscleLoad.regions[mg]?.pct ?: 0) }
+        val weakest = primLoads.minByOrNull { it.second }
+        val strongest = primLoads.maxByOrNull { it.second }
+        return when {
+            ex.category == ExerciseCategory.MOBILITAS ->
+                "${swapPrefix}Pemulihan aktif: melenturkan ${ex.primaryMuscles.joinToString(" & ") { it.labelId }} tanpa menambah kelelahan."
+            weakest != null && weakest.second < 25 ->
+                "${swapPrefix}Otot ${weakest.first.labelId} baru ${weakest.second}% beban 7 hari terakhir — perlu diaktifkan agar kekuatan tubuh seimbang."
+            coachGoal == CoachGoal.WEIGHT_LOSS && ex.met >= 7.0 ->
+                "${swapPrefix}Intensitas tinggi (MET ${String.format(java.util.Locale.US, "%.1f", ex.met)}): bakar kalori lebih efisien untuk target turun berat."
+            strongest != null && strongest.second >= 65 ->
+                "${swapPrefix}Melatih ${strongest.first.labelId} (beban 7 hr sudah ${strongest.second}%) — jaga tempo santai atau bisa diganti ke gerakan otot lain."
+            ex.category == ExerciseCategory.KEKUATAN ->
+                "${swapPrefix}Penguatan ${ex.primaryMuscles.joinToString(" & ") { it.labelId }} untuk menjaga massa otot, metabolisme, dan postur."
+            else ->
+                "${swapPrefix}Kardio ritmis untuk daya tahan jantung & pembakaran energi (${ex.metNote})."
         }
     }
 
@@ -217,11 +299,39 @@ object RecommendationEngine {
         todayWaterMl: Int = 0,
         waterGoalMl: Int = 2000,
         skipLogs: List<DaySkipLog> = emptyList(),
-        notifEnabled: Boolean = true
+        notifEnabled: Boolean = true,
+        hasDumbbell: Boolean = false,
+        hasJumpRope: Boolean = false,
+        hasTummyTrimmer: Boolean = false,
+        weekIntakeLogs: List<IntakeLog> = emptyList()
     ): DailyGuidePlan {
         val wUnit = profile.weightUnit
         val dUnit = profile.distanceUnit
         val activeWeightKg = MetEngine.getLatestWeightKg(weightLogs, profile.startWeightKg).weightKg
+
+        fun makePresetAction(label: String, presetId: String, scale: Double): CoachAction =
+            presetAction(label, presetId, scale, activeWeightKg, hasDumbbell, hasJumpRope, hasTummyTrimmer)
+
+        fun pickMuscles(
+            targetMuscles: List<MuscleGroup>,
+            preferLowImpact: Boolean,
+            categoryFilter: ExerciseCategory? = null
+        ): List<ExercisePick> = pickExercisesForMuscles(
+            targetMuscles = targetMuscles,
+            activeWeightKg = activeWeightKg,
+            preferLowImpact = preferLowImpact,
+            categoryFilter = categoryFilter,
+            hasDumbbell = hasDumbbell,
+            hasJumpRope = hasJumpRope,
+            hasTummyTrimmer = hasTummyTrimmer
+        )
+
+        fun resolveEquipmentFriendlyPresetId(rawId: String): String = when {
+            rawId == "rest" -> "preset-mobility-10"
+            rawId == "preset-dumbbell-full" && !hasDumbbell -> "preset-rainy-day"
+            rawId == "preset-jump-rope" && !hasJumpRope -> "preset-quick-10"
+            else -> rawId
+        }
         val todayWeightLog = weightLogs.filter { it.dateKey == todayKey }.maxByOrNull { it.timestampIso }
         val hasWeighedToday = todayWeightLog != null
         val todayWorkouts = workouts.filter { it.dateKey == todayKey }
@@ -254,6 +364,22 @@ object RecommendationEngine {
         else if (yesterdaySkip?.reason == SkipReason.PLANNED_REST) readinessScore += 6
         readinessScore = readinessScore.coerceIn(20, 98)
 
+        // Status beban yang jujur & transparan (bukan skor HRV/medis)
+        val loadStatusLabel = when {
+            acwr.status == "high_risk" || consecutiveDays >= 5 || readiness == ReadinessLevel.TIRED || yesterdaySkip?.reason == SkipReason.SICK -> "Perlu Pemulihan"
+            acwr.status == "caution" -> "Beban Mulai Padat"
+            acwr.status == "optimal" -> "Beban Seimbang"
+            weekSessionsCount == 0 -> "Siap Memulai"
+            else -> "Beban Aman"
+        }
+
+        val goalStrategySummary = when (coachGoal) {
+            CoachGoal.WEIGHT_LOSS -> "Fokus defisit kalori moderat, protein cukup, dan pantau tren berat 7–14 hari."
+            CoachGoal.BALANCED -> "Fokus jaga berat stabil (maintenance), rotasi kardio & kekuatan, tanpa tekanan diet."
+            CoachGoal.STRENGTH -> "Fokus penguatan otot yang belum terlatih minggu ini & kecukupan protein harian."
+            CoachGoal.RECOVERY -> "Fokus pemulihan sendi, hidrasi cukup, dan gerak ringan tanpa beban berlebih."
+        }
+
         // Analisis otot terlemah & terkuat 7 hari
         val sortedMuscles = muscleLoad.regions.values.sortedBy { it.pct }
         val weakMuscles = sortedMuscles.filter { it.pct < 25 }
@@ -271,7 +397,8 @@ object RecommendationEngine {
         )
         val legsFresh = legsPct < 65
         val todayIdx = UnitFormatter.weekdayIndexMon0(todayKey)
-        val scheduledPresetId = schedule.days.firstOrNull { it.dayIndex == todayIdx }?.presetId ?: "preset-quick-10"
+        val rawScheduledId = schedule.days.firstOrNull { it.dayIndex == todayIdx }?.presetId ?: "preset-quick-10"
+        val scheduledPresetId = resolveEquipmentFriendlyPresetId(rawScheduledId)
         val effectiveWaterGoal = waterGoalMl.coerceAtLeast(500)
 
         // === 1. Bangun daftar KEKURANGAN / PERHATIAN PINTAR (Gaps) ===
@@ -295,71 +422,108 @@ object RecommendationEngine {
             gaps.add(
                 GapItem(
                     id = "gap_meal_today",
-                    severity = GapSeverity.MEDIUM,
+                    severity = if (coachGoal == CoachGoal.RECOVERY) GapSeverity.INFO else GapSeverity.MEDIUM,
                     category = "Makan",
                     title = "Belum ada catatan makan hari ini",
-                    detail = "Target harianmu $calorieTargetKcal kkal. Catat sarapan/makan siang (cukup 10 detik, bisa diedit kapan saja).",
+                    detail = when (coachGoal) {
+                        CoachGoal.WEIGHT_LOSS -> "Kuota defisitmu $calorieTargetKcal kkal. Tempel ringkasan kalori atau ketik angkanya saja (bisa diedit kapan saja)."
+                        CoachGoal.STRENGTH -> "Target pemulihan otot $calorieTargetKcal kkal & ${proteinGoalG}g protein. Catat asupanmu agar energi cukup."
+                        CoachGoal.RECOVERY -> "Tidak harus ketat; catat sebisanya untuk memastikan energi harianmu cukup (~$calorieTargetKcal kkal)."
+                        CoachGoal.BALANCED -> "Zona maintenance harianmu ~$calorieTargetKcal kkal. Catat cepat untuk memantau keseimbangan energi."
+                    },
                     fixLabel = "Catat Makan",
                     fixAction = CoachAction(ActionType.LOG_MEAL, "Catat Makan")
                 )
             )
-        } else if (todayIntakeKcal > calorieTargetKcal + 200) {
-            val over = todayIntakeKcal - calorieTargetKcal
-            gaps.add(
-                GapItem(
-                    id = "gap_meal_over",
-                    severity = GapSeverity.INFO,
-                    category = "Makan",
-                    title = "Kalori hari ini +$over kkal di atas target",
-                    detail = "Santai saja — tidak perlu merasa gagal. Imbangi dengan jalan santai 10–15 menit atau pilih makan ringan berikutnya.",
-                    fixLabel = "Cek Makan",
-                    fixAction = CoachAction(ActionType.LOG_MEAL, "Tambah/Edit")
+        } else {
+            val overThreshold = when (coachGoal) {
+                CoachGoal.WEIGHT_LOSS -> 150
+                CoachGoal.BALANCED -> 250
+                else -> Int.MAX_VALUE
+            }
+            if (overThreshold < Int.MAX_VALUE && todayIntakeKcal > calorieTargetKcal + overThreshold) {
+                val over = todayIntakeKcal - calorieTargetKcal
+                gaps.add(
+                    GapItem(
+                        id = "gap_meal_over",
+                        severity = GapSeverity.INFO,
+                        category = "Makan",
+                        title = "Kalori hari ini +$over kkal di atas acuan",
+                        detail = "Satu hari berlebih tidak merusak progres mingguan. Tidak perlu kompensasi ekstrem—cukup kembali normal di jadwal makan berikutnya.",
+                        fixLabel = "Cek Makan",
+                        fixAction = CoachAction(ActionType.LOG_MEAL, "Tambah/Edit")
+                    )
                 )
-            )
-        } else if (todayProteinG > 0.0 && todayProteinG < proteinGoalG * 0.5 && todayIntakeKcal >= calorieTargetKcal * 0.6) {
-            gaps.add(
-                GapItem(
-                    id = "gap_protein_low",
-                    severity = GapSeverity.INFO,
-                    category = "Protein",
-                    title = "Asupan protein masih rendah (${todayProteinG.roundToInt()}/${proteinGoalG}g)",
-                    detail = "Tambahkan lauk tinggi protein (telur, ayam, tempe, ikan, atau tahu) di jadwal makan berikutnya agar kenyang lebih lama.",
-                    fixLabel = "+ Makan",
-                    fixAction = CoachAction(ActionType.LOG_MEAL, "Catat Makan")
+            } else if (coachGoal == CoachGoal.STRENGTH && todayMealsCount >= 2 && todayIntakeKcal < calorieTargetKcal - 400) {
+                gaps.add(
+                    GapItem(
+                        id = "gap_energy_low_strength",
+                        severity = GapSeverity.INFO,
+                        category = "Energi",
+                        title = "Asupan energi masih di bawah target kekuatan",
+                        detail = "Baru $todayIntakeKcal / $calorieTargetKcal kkal. Pastikan energi dan protein tercukupi agar pemulihan otot optimal.",
+                        fixLabel = "+ Makan",
+                        fixAction = CoachAction(ActionType.LOG_MEAL, "Catat Makan")
+                    )
                 )
-            )
+            }
+            val proteinRatioThreshold = if (coachGoal == CoachGoal.STRENGTH) 0.6 else 0.5
+            if (todayProteinG > 0.0 && todayProteinG < proteinGoalG * proteinRatioThreshold && todayIntakeKcal >= calorieTargetKcal * 0.55) {
+                gaps.add(
+                    GapItem(
+                        id = "gap_protein_low",
+                        severity = if (coachGoal == CoachGoal.STRENGTH) GapSeverity.MEDIUM else GapSeverity.INFO,
+                        category = "Protein",
+                        title = "Asupan protein masih rendah (${todayProteinG.roundToInt()}/${proteinGoalG}g)",
+                        detail = if (coachGoal == CoachGoal.STRENGTH) {
+                            "Otot butuh protein cukup untuk pemulihan setelah latihan kekuatan. Tambahkan telur, ayam, ikan, tahu, atau tempe."
+                        } else {
+                            "Protein membantu kenyang lebih lama dan menjaga massa otot. Tambahkan lauk tinggi protein di makan berikutnya."
+                        },
+                        fixLabel = "+ Makan",
+                        fixAction = CoachAction(ActionType.LOG_MEAL, "Catat Makan")
+                    )
+                )
+            }
         }
 
         if (todayWaterMl < effectiveWaterGoal / 2) {
             gaps.add(
                 GapItem(
                     id = "gap_water",
-                    severity = GapSeverity.INFO,
+                    severity = if (coachGoal == CoachGoal.RECOVERY) GapSeverity.MEDIUM else GapSeverity.INFO,
                     category = "Air",
                     title = "Minum air baru $todayWaterMl / $effectiveWaterGoal ml",
-                    detail = "Cukup minum membantu metabolisme dan mencegah rasa lapar palsu. Ketuk untuk tambah 1 gelas (+250 ml).",
+                    detail = "Cukup minum membantu fokus, pemulihan otot, dan mencegah rasa lapar palsu. Ketuk untuk tambah 1 gelas (+250 ml).",
                     fixLabel = "+250 ml",
                     fixAction = CoachAction(ActionType.LOG_WATER, "+250 ml")
                 )
             )
         }
 
-        if (!hasWeighedToday) {
-            gaps.add(
-                GapItem(
-                    id = "gap_weight_today",
-                    severity = if (missingWeightLogs > 0) GapSeverity.MEDIUM else GapSeverity.INFO,
-                    category = "Berat",
-                    title = "Belum timbang hari ini",
-                    detail = if (missingWeightLogs > 0) {
-                        "Kurang $missingWeightLogs catatan lagi minggu ini. Timbang pagi membantu Coach melihat tren berat aslimu."
-                    } else {
-                        "Target timbang minggu ini sudah aman, tapi catat pagi tetap bikin grafik tren makin rapi."
-                    },
-                    fixLabel = "Catat Berat",
-                    fixAction = CoachAction(ActionType.LOG_WEIGHT, "Catat Berat")
+        if (!hasWeighedToday && coachGoal != CoachGoal.RECOVERY) {
+            val weightGapSeverity = when {
+                coachGoal == CoachGoal.WEIGHT_LOSS && missingWeightLogs > 0 -> GapSeverity.MEDIUM
+                missingWeightLogs > 0 -> GapSeverity.INFO
+                else -> null
+            }
+            if (weightGapSeverity != null) {
+                gaps.add(
+                    GapItem(
+                        id = "gap_weight_today",
+                        severity = weightGapSeverity,
+                        category = "Berat",
+                        title = if (coachGoal == CoachGoal.WEIGHT_LOSS) "Belum timbang hari ini" else "Catat berat minggu ini ($weekWeightDaysCount/${profile.weeklyWeightLogsGoal})",
+                        detail = if (coachGoal == CoachGoal.WEIGHT_LOSS) {
+                            "Kurang $missingWeightLogs catatan lagi minggu ini. Timbang pagi membantu menghitung tren rata-rata 7 hari yang lebih akurat."
+                        } else {
+                            "Tidak wajib setiap hari—catat berkala saja untuk memastikan berat tubuh tetap stabil."
+                        },
+                        fixLabel = "Catat Berat",
+                        fixAction = CoachAction(ActionType.LOG_WEIGHT, "Catat Berat")
+                    )
                 )
-            )
+            }
         }
 
         if (trend.latest?.noise?.isNoise == true) {
@@ -368,8 +532,8 @@ object RecommendationEngine {
                     id = "gap_fluid_noise",
                     severity = GapSeverity.INFO,
                     category = "Tren",
-                    title = "Lonjakan berat sesaat (kemungkinan cairan)",
-                    detail = "Kenaikan mendadak biasanya karena garam, karbo, atau pencernaan. Tidak perlu panik atau pangkas makan ekstrem.",
+                    title = "Fluktuasi berat sesaat (kemungkinan cairan)",
+                    detail = "Kenaikan mendadak dalam 1 hari biasanya akibat garam, karbo, atau pencernaan—bukan lemak baru. Tidak perlu mengubah pola makan secara ekstrem.",
                     fixLabel = null
                 )
             )
@@ -388,7 +552,7 @@ object RecommendationEngine {
                         append("Pilih peregangan santai atau skip hari ini agar tubuh pulih maksimal.")
                     },
                     fixLabel = "Mobilitas",
-                    fixAction = presetAction("Mulai Mobilitas 10m", "preset-mobility-10", 1.0, activeWeightKg)
+                    fixAction = makePresetAction("Mulai Mobilitas 10m", "preset-mobility-10", 1.0)
                 )
             )
         } else if (acwr.status == "caution") {
@@ -400,26 +564,29 @@ object RecommendationEngine {
                     title = "Beban latihan naik cukup cepat",
                     detail = "Hindari olahraga terlalu berat hari ini supaya otot tidak kaget atau pegal berlebihan.",
                     fixLabel = "Versi Ringan",
-                    fixAction = presetAction("Mulai Mobilitas 10m", "preset-mobility-10", 1.0, activeWeightKg)
+                    fixAction = makePresetAction("Mulai Mobilitas 10m", "preset-mobility-10", 1.0)
                 )
             )
         }
 
-        if (plateau.isPlateau) {
+        // Deteksi plateau 14 hari HANYA relevan untuk mode Turun Berat (pada mode Seimbang/Kekuatan/Santai, berat stabil justru normal/positif)
+        if (plateau.isPlateau && coachGoal == CoachGoal.WEIGHT_LOSS) {
+            val cardioBoostId = if (hasJumpRope) "preset-jump-rope" else "preset-quick-10"
+            val cardioBoostLabel = if (hasJumpRope) "Mulai Jump Rope" else "Mulai Quick 10 Min"
             gaps.add(
                 GapItem(
                     id = "gap_plateau",
                     severity = GapSeverity.MEDIUM,
                     category = "Tren",
-                    title = "Berat cenderung mendatar 2 minggu terakhir",
+                    title = "Tren berat mendatar 2 minggu terakhir",
                     detail = plateau.suggestion ?: plateau.message,
                     fixLabel = "Tambah Kardio",
-                    fixAction = presetAction("Mulai Jump Rope", "preset-jump-rope", 1.0, activeWeightKg)
+                    fixAction = makePresetAction(cardioBoostLabel, cardioBoostId, 1.0)
                 )
             )
         }
 
-        if (hasMuscleImbalance && topWeakGroups.isNotEmpty()) {
+        if (hasMuscleImbalance && topWeakGroups.isNotEmpty() && coachGoal != CoachGoal.RECOVERY) {
             val weakStr = topWeakGroups.joinToString(", ") { "${it.labelId} (${muscleLoad.regions[it]?.pct ?: 0}%)" }
             gaps.add(
                 GapItem(
@@ -434,21 +601,23 @@ object RecommendationEngine {
             )
         }
 
-        if (missingSessions > 0 && todaySkip == null) {
+        if (missingSessions > 0 && todaySkip == null && coachGoal != CoachGoal.RECOVERY) {
             gaps.add(
                 GapItem(
                     id = "gap_sessions",
                     severity = if (missingSessions >= 2) GapSeverity.MEDIUM else GapSeverity.INFO,
                     category = "Sesi",
                     title = "Kurang $missingSessions sesi latihan minggu ini",
-                    detail = "Baru $weekSessionsCount dari target ${profile.weeklySessionsGoal} sesi. Cukup 10 menit sudah dihitung 1 sesi!",
+                    detail = "Baru $weekSessionsCount dari target ${profile.weeklySessionsGoal} sesi. Cukup 10 menit sudah dihitung 1 sesi.",
                     fixLabel = "Quick 10m",
-                    fixAction = presetAction("Mulai Quick 10 Min", "preset-quick-10", 1.0, activeWeightKg)
+                    fixAction = makePresetAction("Mulai Quick 10 Min", "preset-quick-10", 1.0)
                 )
             )
         }
 
-        if (missingDistKm >= 1.5 && workouts.isNotEmpty() && todaySkip == null) {
+        if (missingDistKm >= 1.5 && workouts.isNotEmpty() && todaySkip == null &&
+            coachGoal != CoachGoal.RECOVERY && coachGoal != CoachGoal.STRENGTH
+        ) {
             val sugKm = missingDistKm.coerceAtMost(4.0)
             gaps.add(
                 GapItem(
@@ -496,10 +665,9 @@ object RecommendationEngine {
                     if (todaySkip.note.isNotBlank()) append(" (${todaySkip.note})")
                     append(" Pengingat latihan hari ini otomatis diredam, dan Coach sudah menyesuaikan rencanamu untuk besok.")
                 }
-                primaryAction = presetAction("Opsional: Peregangan 7 Menit", "preset-mobility-10", 0.75, activeWeightKg)
-                recExercises = pickExercisesForMuscles(
+                primaryAction = makePresetAction("Opsional: Peregangan 7 Menit", "preset-mobility-10", 0.75)
+                recExercises = pickMuscles(
                     targetMuscles = listOf(MuscleGroup.PUNGGUNG, MuscleGroup.CORE),
-                    activeWeightKg = activeWeightKg,
                     preferLowImpact = true,
                     categoryFilter = ExerciseCategory.MOBILITAS
                 )
@@ -514,7 +682,7 @@ object RecommendationEngine {
                 mode = CoachMode.ONBOARDING
                 headline = "Yuk mulai pelan — cukup 10 menit hari ini!"
                 summary = "Jangan khawatir soal angka rumit. Cukup ikuti 4 checklist di bawah: timbang pagi, gerak ringan 10 menit (atau skip jika sibuk), catat makan, dan minum air."
-                primaryAction = presetAction("Mulai Quick 10 Min", "preset-quick-10", 0.75, activeWeightKg)
+                primaryAction = makePresetAction("Lihat & Mulai Quick 10 Min", "preset-quick-10", 0.75)
                 recExercises = listOf(
                     ExerciseCatalog.findById("jumping-jacks"),
                     ExerciseCatalog.findById("bodyweight-squat"),
@@ -523,7 +691,7 @@ object RecommendationEngine {
                     ExercisePick(it.id, it.name, it.met, "Ramah pemula tanpa alat", MetEngine.calculateCalories(it.met, activeWeightKg, 600).kcal)
                 }
                 reasons.add("Belum ada catatan latihan atau berat badan tersimpan.")
-                reasons.add("Versi Ringkas dipilih agar tubuh beradaptasi nyaman tanpa pegal berlebihan.")
+                reasons.add("Sesi tanpa alat versi Ringkas dipilih agar tubuh beradaptasi nyaman tanpa pegal berlebihan.")
                 tomorrowPreview = "Setelah sesi pertama hari ini, besok Coach akan memantau otot mana yang perlu istirahat dan memilihkan sesi lanjutan yang pas."
                 next7DaysTip = "Target minggu pertama: catat berat 4–5 kali pagi hari, catat makan sebisanya, dan selesaikan 3 sesi singkat (10 menit cukup!)."
             }
@@ -537,10 +705,9 @@ object RecommendationEngine {
                     "Waktunya sesi ringan & jaga sendi"
                 }
                 summary = "Rekomendasi terbaik hari ini adalah Mobilitas 10 Menit agar otot cepat pulih tanpa memutus kebiasaan gerak harian."
-                primaryAction = presetAction("Mulai Mobilitas 10 Menit", "preset-mobility-10", 1.0, activeWeightKg)
-                recExercises = pickExercisesForMuscles(
+                primaryAction = makePresetAction("Lihat & Mulai Mobilitas 10m", "preset-mobility-10", 1.0)
+                recExercises = pickMuscles(
                     targetMuscles = listOf(MuscleGroup.PUNGGUNG, MuscleGroup.GLUTE, MuscleGroup.CORE),
-                    activeWeightKg = activeWeightKg,
                     preferLowImpact = true,
                     categoryFilter = ExerciseCategory.MOBILITAS
                 ) + listOfNotNull(ExerciseCatalog.findById("glute-bridge")).map {
@@ -562,23 +729,23 @@ object RecommendationEngine {
                     reason == SkipReason.SICK -> {
                         headline = "Selamat kembali! Mulai super lembut"
                         summary = "Kemarin kamu istirahat karena kurang enak badan. Jangan langsung latihan berat—cukup Mobilitas 10 Menit untuk cek kenyamanan tubuh."
-                        primaryAction = presetAction("Mulai Mobilitas 10 Menit", "preset-mobility-10", 0.75, activeWeightKg)
-                        recExercises = pickExercisesForMuscles(listOf(MuscleGroup.PUNGGUNG, MuscleGroup.CORE), activeWeightKg, preferLowImpact = true, categoryFilter = ExerciseCategory.MOBILITAS)
+                        primaryAction = makePresetAction("Lihat & Mulai Mobilitas 10m", "preset-mobility-10", 0.75)
+                        recExercises = pickMuscles(listOf(MuscleGroup.PUNGGUNG, MuscleGroup.CORE), preferLowImpact = true, categoryFilter = ExerciseCategory.MOBILITAS)
                         tomorrowPreview = "Kalau hari ini terasa nyaman, besok kita bisa mulai kembali ke sesi Quick 10 Menit."
                     }
                     reason == SkipReason.TIRED -> {
                         headline = "Mulai pelan setelah istirahat"
                         summary = "Kemarin badanmu lelah. Coach siapkan versi Ringkas supaya kamu bisa membangun ritme lagi tanpa kehabisan energi."
-                        primaryAction = presetAction("Mulai Quick 10 Ringkas", "preset-quick-10", 0.75, activeWeightKg)
-                        recExercises = pickExercisesForMuscles(listOf(MuscleGroup.CORE, MuscleGroup.PUNGGUNG, MuscleGroup.PAHA), activeWeightKg, preferLowImpact = true)
+                        primaryAction = makePresetAction("Lihat & Mulai Quick 10 Ringkas", "preset-quick-10", 0.75)
+                        recExercises = pickMuscles(listOf(MuscleGroup.CORE, MuscleGroup.PUNGGUNG, MuscleGroup.PAHA), preferLowImpact = true)
                         tomorrowPreview = "Jika energi sudah kembali normal, besok kita lanjut ke durasi Standar."
                     }
                     reason == SkipReason.PLANNED_REST -> {
                         val schedPreset = ExerciseCatalog.findPreset(scheduledPresetId)
                         headline = "Tenaga baru setelah istirahat: ${schedPreset.shortName}"
                         summary = "Kemarin kamu mengambil hari istirahat terjadwal. Hari ini tubuhmu lebih segar untuk menjalani sesi sesuai jadwal!"
-                        primaryAction = presetAction("Mulai ${schedPreset.shortName}", schedPreset.id, 1.0, activeWeightKg)
-                        recExercises = pickExercisesForMuscles(topWeakGroups.ifEmpty { listOf(MuscleGroup.CORE, MuscleGroup.PAHA) }, activeWeightKg, preferLowImpact = false)
+                        primaryAction = makePresetAction("Lihat & Mulai ${schedPreset.shortName}", schedPreset.id, 1.0)
+                        recExercises = pickMuscles(topWeakGroups.ifEmpty { listOf(MuscleGroup.CORE, MuscleGroup.PAHA) }, preferLowImpact = false)
                         tomorrowPreview = "Setelah sesi hari ini, besok Coach akan rotasi fokus ke kelompok otot yang belum terlatih."
                     }
                     else -> {
@@ -586,10 +753,10 @@ object RecommendationEngine {
                         summary = if (recentSkipCount >= 2) {
                             "Beberapa hari terakhir jadwalmu padat ($recentSkipCount hari skip). Tidak perlu mengejar ketinggalan sekaligus—mulai versi Ringkas 8 menit saja hari ini!"
                         } else {
-                            "Kemarin kamu berhalangan (${reason?.labelId ?: "skip"}). Coach pilihkan sesi indoor ringkas supaya mudah langsung dijalankan hari ini."
+                            "Kemarin kamu berhalangan (${reason?.labelId ?: "skip"}). Coach pilihkan sesi indoor ringkas tanpa alat supaya mudah langsung dijalankan hari ini."
                         }
-                        primaryAction = presetAction("Mulai Quick 10 Ringkas", "preset-quick-10", 0.75, activeWeightKg)
-                        recExercises = pickExercisesForMuscles(topWeakGroups.ifEmpty { listOf(MuscleGroup.CORE, MuscleGroup.PAHA) }, activeWeightKg, preferLowImpact = false)
+                        primaryAction = makePresetAction("Lihat & Mulai Quick 10 Ringkas", "preset-quick-10", 0.75)
+                        recExercises = pickMuscles(topWeakGroups.ifEmpty { listOf(MuscleGroup.CORE, MuscleGroup.PAHA) }, preferLowImpact = false)
                         tomorrowPreview = "Cukup tuntaskan sesi ringkas hari ini, besok kita bisa naikkan pelan-pelan ke versi Standar."
                     }
                 }
@@ -606,10 +773,9 @@ object RecommendationEngine {
                 val presetName = ExerciseCatalog.findPreset(bestQuickId).shortName
                 headline = "Sesi padat ≤10 menit: $presetName"
                 summary = "Waktumu terbatas hari ini. Ambil versi Ringkas supaya konsistensi tetap jalan tanpa merasa terbebani."
-                primaryAction = presetAction("Mulai $presetName Ringkas", bestQuickId, quickScale, activeWeightKg)
-                recExercises = pickExercisesForMuscles(
+                primaryAction = makePresetAction("Lihat & Mulai $presetName Ringkas", bestQuickId, quickScale)
+                recExercises = pickMuscles(
                     targetMuscles = topWeakGroups.ifEmpty { listOf(MuscleGroup.CORE, MuscleGroup.PAHA) },
-                    activeWeightKg = activeWeightKg,
                     preferLowImpact = acwr.status == "caution"
                 )
                 reasons.add("Kondisi harian diset ke \"Singkat\".")
@@ -623,10 +789,9 @@ object RecommendationEngine {
                 mode = CoachMode.CAUTION_LIGHT
                 headline = "Jaga intensitas tetap moderat"
                 summary = "Beban latihan minggu ini sedang naik cepat. Pilih mobilitas ringan atau jalan santai agar tubuh beradaptasi dengan aman."
-                primaryAction = presetAction("Mulai Mobilitas Ringan", "preset-mobility-10", 1.0, activeWeightKg)
-                recExercises = pickExercisesForMuscles(
+                primaryAction = makePresetAction("Lihat & Mulai Mobilitas Ringan", "preset-mobility-10", 1.0)
+                recExercises = pickMuscles(
                     targetMuscles = listOf(MuscleGroup.CORE, MuscleGroup.PUNGGUNG, MuscleGroup.PAHA),
-                    activeWeightKg = activeWeightKg,
                     preferLowImpact = true
                 )
                 reasons.add("Beban 7 hari berada di zona Waspada (ACWR ${acwr.ratio?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "—"}).")
@@ -635,18 +800,21 @@ object RecommendationEngine {
                 next7DaysTip = "Pertahankan volume stabil 3–4 hari sebelum kembali menaikkan durasi/intensitas."
             }
 
-            // Prioritas 5: Plateau 14 hari terdeteksi (aman menaikkan stimulus)
-            plateau.isPlateau && coachGoal != CoachGoal.STRENGTH -> {
+            // Prioritas 5: Plateau 14 hari terdeteksi (HANYA untuk mode Turun Berat)
+            plateau.isPlateau && coachGoal == CoachGoal.WEIGHT_LOSS -> {
                 mode = CoachMode.PLATEAU_BOOST
-                val pickId = if (legsFresh) "preset-jump-rope" else "preset-core-trimer"
+                val pickId = when {
+                    legsFresh && hasJumpRope -> "preset-jump-rope"
+                    legsFresh -> "preset-quick-10"
+                    else -> "preset-core-trimer"
+                }
                 val pickPreset = ExerciseCatalog.findPreset(pickId)
                 val pickScale = if (acwr.status == "low") 1.25 else 1.0
                 headline = "Dorong progres: ${pickPreset.shortName}"
                 summary = "Tren berat 2 minggu terakhir cenderung mendatar. Tambahkan 1 dorongan interval terukur hari ini untuk menggerakkan tren kembali."
-                primaryAction = presetAction("Mulai ${pickPreset.shortName}", pickId, pickScale, activeWeightKg)
-                recExercises = pickExercisesForMuscles(
+                primaryAction = makePresetAction("Lihat & Mulai ${pickPreset.shortName}", pickId, pickScale)
+                recExercises = pickMuscles(
                     targetMuscles = if (legsFresh) listOf(MuscleGroup.BETIS, MuscleGroup.PAHA, MuscleGroup.CORE) else listOf(MuscleGroup.CORE, MuscleGroup.DADA, MuscleGroup.PUNGGUNG),
-                    activeWeightKg = activeWeightKg,
                     preferLowImpact = false
                 )
                 reasons.add("Tren berat 14 hari relatif stagnan (${String.format(java.util.Locale.US, "%.2f", plateau.ema14ChangeKg)} kg).")
@@ -664,31 +832,44 @@ object RecommendationEngine {
                         val baseScore = presetScoreForWeakMuscles(p, topWeakGroups.toSet())
                         val repeatPenalty = if (p.id == yesterdayPresetId) 2 else 0
                         val goalBonus = if (coachGoal == CoachGoal.STRENGTH && p.category == ExerciseCategory.KEKUATAN) 3 else 0
-                        baseScore + goalBonus - repeatPenalty
-                    } ?: ExerciseCatalog.findPreset("preset-core-trimer")
+                        val equipPenalty = when {
+                            p.id == "preset-dumbbell-full" && !hasDumbbell -> 10
+                            p.id == "preset-jump-rope" && !hasJumpRope -> 7
+                            else -> 0
+                        }
+                        baseScore + goalBonus - repeatPenalty - equipPenalty
+                    } ?: ExerciseCatalog.findPreset("preset-rainy-day")
                 val weakLabels = topWeakGroups.take(2).joinToString(" & ") { it.labelId }
                 headline = "Seimbangkan otot: ${bestPreset.shortName}"
                 summary = "Otot $weakLabels masih jarang dilatih dalam 7 hari terakhir. Sesi ini membantu progres tubuhmu lebih merata."
-                primaryAction = presetAction("Mulai ${bestPreset.shortName}", bestPreset.id, 1.0, activeWeightKg)
-                recExercises = pickExercisesForMuscles(topWeakGroups, activeWeightKg, preferLowImpact = false)
+                primaryAction = makePresetAction("Lihat & Mulai ${bestPreset.shortName}", bestPreset.id, 1.0)
+                recExercises = pickMuscles(topWeakGroups, preferLowImpact = false)
                 reasons.add("Otot terendah 7 hari: ${topWeakGroups.joinToString(", ") { "${it.labelId} ${muscleLoad.regions[it]?.pct ?: 0}%" }}.")
                 if (strongestMuscle != null) reasons.add("Otot paling sering dilatih: ${strongestMuscle.group.labelId} (${strongestMuscle.pct}%).")
                 if (coachGoal == CoachGoal.STRENGTH) reasons.add("Diutamakan kategori kekuatan sesuai tujuan \"Kekuatan\".")
+                if (!hasDumbbell) reasons.add("Disesuaikan untuk latihan tanpa dumbbell (bisa ubah alat sebelum mulai).")
                 tomorrowPreview = "Setelah melatih $weakLabels hari ini, besok otot tersebut istirahat dan kita fokus kardio atau bagian tubuh lain."
                 next7DaysTip = "Latih bergantian tubuh atas–core dan kaki supaya progres kekuatan merata dan minim pegal."
             }
 
-            // Prioritas 7: Target jarak kardio tertinggal dan kaki masih segar (atau fokus Turun Berat)
-            (missingDistKm >= 2.0 && weekDistanceKm / max(1.0, profile.weeklyDistanceGoalKm) < 0.45 && legsFresh) ||
+            // Prioritas 7: Target jarak kardio tertinggal dan kaki masih segar (khusus Turun Berat / Seimbang)
+            ((missingDistKm >= 2.0 && weekDistanceKm / max(1.0, profile.weeklyDistanceGoalKm) < 0.45 && legsFresh) &&
+                coachGoal != CoachGoal.STRENGTH && coachGoal != CoachGoal.RECOVERY) ||
                 (coachGoal == CoachGoal.WEIGHT_LOSS && legsFresh && yesterdayPresetId != "preset-jump-rope") -> {
                 mode = CoachMode.DISTANCE_GAP
-                val useSkip = coachGoal == CoachGoal.WEIGHT_LOSS && missingDistKm < 2.0
-                if (useSkip) {
-                    headline = "Fokus bakar kalori: Jump Rope"
-                    summary = "Kaki masih segar dan beban tubuh aman. Interval skipping efektif membakar kalori dalam waktu singkat."
-                    primaryAction = presetAction("Mulai Jump Rope", "preset-jump-rope", 1.0, activeWeightKg)
-                    reasons.add("Tujuan utama: \"Turun Berat\" dengan kaki yang masih segar ($legsPct%).")
-                    reasons.add("Skipping efisien membakar kalori dalam durasi singkat.")
+                val useCardioCircuit = coachGoal == CoachGoal.WEIGHT_LOSS && missingDistKm < 2.0
+                if (useCardioCircuit) {
+                    val circuitId = if (hasJumpRope) "preset-jump-rope" else "preset-quick-10"
+                    val circuitName = if (hasJumpRope) "Jump Rope" else "Quick 10 Min"
+                    headline = "Fokus bakar kalori: $circuitName"
+                    summary = if (hasJumpRope) {
+                        "Kaki masih segar dan beban tubuh aman. Interval skipping efektif membakar kalori dalam waktu singkat."
+                    } else {
+                        "Kaki masih segar dan beban tubuh aman. Sirkuit kardio tanpa alat ini efektif membakar kalori dengan cepat."
+                    }
+                    primaryAction = makePresetAction("Lihat & Mulai $circuitName", circuitId, 1.0)
+                    reasons.add("Tujuan utama: \"Turun Berat\" dengan beban kaki yang masih segar ($legsPct%).")
+                    reasons.add(if (hasJumpRope) "Skipping efisien membakar kalori dalam durasi singkat." else "Dipilih sirkuit kardio tanpa alat karena tali skipping tidak diaktifkan.")
                 } else {
                     val recKm = missingDistKm.coerceIn(1.5, 4.0)
                     val estSec = (recKm * 430).roundToInt()
@@ -708,7 +889,7 @@ object RecommendationEngine {
                 recExercises = listOfNotNull(
                     ExerciseCatalog.findById("jogging-lari"),
                     ExerciseCatalog.findById("brisk-walk"),
-                    ExerciseCatalog.findById("jump-rope")
+                    ExerciseCatalog.findById(if (hasJumpRope) "jump-rope" else "high-knees")
                 ).map {
                     ExercisePick(it.id, it.name, it.met, if (it.id == "brisk-walk") "Opsi ramah sendi" else "Pembakaran kardio tinggi", MetEngine.calculateCalories(it.met, activeWeightKg, 600).kcal)
                 }
@@ -722,10 +903,9 @@ object RecommendationEngine {
                 val preset = ExerciseCatalog.findPreset(scheduledPresetId)
                 headline = "Bangun kebiasaan: ${preset.shortName}"
                 summary = "Aktivitas minggu ini masih santai. Yuk selesaikan satu sesi hari ini agar kebiasaan tetap terjaga."
-                primaryAction = presetAction("Mulai ${preset.shortName}", preset.id, 1.0, activeWeightKg)
-                recExercises = pickExercisesForMuscles(
+                primaryAction = makePresetAction("Lihat & Mulai ${preset.shortName}", preset.id, 1.0)
+                recExercises = pickMuscles(
                     topWeakGroups.ifEmpty { listOf(MuscleGroup.CORE, MuscleGroup.PAHA, MuscleGroup.BAHU) },
-                    activeWeightKg,
                     preferLowImpact = false
                 )
                 if (missingSessions > 0) reasons.add("Masih kurang $missingSessions sesi dari target mingguan (${profile.weeklySessionsGoal}).")
@@ -739,7 +919,12 @@ object RecommendationEngine {
                 mode = CoachMode.ON_TRACK
                 val schedPreset = ExerciseCatalog.findPreset(scheduledPresetId)
                 val finalPreset = if (schedPreset.id == yesterdayPresetId) {
-                    ExerciseCatalog.presets.firstOrNull { it.id != yesterdayPresetId && it.id != "preset-mobility-10" } ?: schedPreset
+                    ExerciseCatalog.presets.firstOrNull {
+                        it.id != yesterdayPresetId &&
+                            it.id != "preset-mobility-10" &&
+                            (it.id != "preset-dumbbell-full" || hasDumbbell) &&
+                            (it.id != "preset-jump-rope" || hasJumpRope)
+                    } ?: schedPreset
                 } else schedPreset
                 headline = if (hasWorkedOutToday) {
                     "Kerja bagus hari ini! Fokus istirahat"
@@ -752,13 +937,12 @@ object RecommendationEngine {
                     "Beban latihan & progresmu seimbang. Ikuti jadwal hari ini untuk menjaga momentum terbaik."
                 }
                 primaryAction = if (hasWorkedOutToday) {
-                    presetAction("Opsional: Peregangan 7 Menit", "preset-mobility-10", 0.75, activeWeightKg)
+                    makePresetAction("Opsional: Peregangan 7 Menit", "preset-mobility-10", 0.75)
                 } else {
-                    presetAction("Mulai ${finalPreset.shortName}", finalPreset.id, 1.0, activeWeightKg)
+                    makePresetAction("Lihat & Mulai ${finalPreset.shortName}", finalPreset.id, 1.0)
                 }
-                recExercises = pickExercisesForMuscles(
+                recExercises = pickMuscles(
                     topWeakGroups.ifEmpty { listOf(MuscleGroup.CORE, MuscleGroup.PUNGGUNG) },
-                    activeWeightKg,
                     preferLowImpact = hasWorkedOutToday
                 )
                 reasons.add("Beban latihan seimbang dan tidak ada tanda kelelahan berlebih.")
@@ -794,14 +978,27 @@ object RecommendationEngine {
             else -> primaryAction
         }
 
+        val weightStepTitle = when (coachGoal) {
+            CoachGoal.WEIGHT_LOSS -> "Timbang berat badan pagi"
+            CoachGoal.BALANCED -> "Catat berat (pantau stabilitas)"
+            CoachGoal.STRENGTH -> "Catat berat & pantau energi"
+            CoachGoal.RECOVERY -> "Catat berat (opsional)"
+        }
+        val weightStepEmptySub = when (coachGoal) {
+            CoachGoal.WEIGHT_LOSS -> "Cukup 10 detik untuk melihat tren rata-rata 7 hari"
+            CoachGoal.BALANCED -> "Opsional harian — cukup 3–5×/minggu untuk pantau berat stabil"
+            CoachGoal.STRENGTH -> "Membantu memastikan asupan energimu cukup untuk otot"
+            CoachGoal.RECOVERY -> "Tidak wajib setiap hari saat sedang fokus pemulihan"
+        }
+
         val checklist = listOf(
             ChecklistStep(
                 number = 1,
-                title = "Timbang berat badan pagi",
+                title = weightStepTitle,
                 subtitle = if (todayWeightLog != null) {
                     "Tercatat ${UnitFormatter.formatWeight(todayWeightLog.weightKg, wUnit)} • Bisa diedit jika salah"
                 } else {
-                    "Cukup 10 detik untuk melihat arah tren beratmu"
+                    weightStepEmptySub
                 },
                 done = hasWeighedToday,
                 action = if (hasWeighedToday) CoachAction(ActionType.EDIT_WEIGHT, "Ubah") else CoachAction(ActionType.LOG_WEIGHT, "Catat")
@@ -815,12 +1012,16 @@ object RecommendationEngine {
             ),
             ChecklistStep(
                 number = 3,
-                title = "Catat makan & kalori harian",
+                title = if (coachGoal == CoachGoal.STRENGTH) "Catat makan & target protein" else "Catat makan & kalori harian",
                 subtitle = if (todayMealsCount > 0) {
-                    val pTxt = if (todayProteinG > 0.0) " • ${todayProteinG.roundToInt()}g protein" else ""
+                    val pTxt = if (todayProteinG > 0.0) " • ${todayProteinG.roundToInt()}/${proteinGoalG}g protein" else ""
                     "$todayIntakeKcal / $calorieTargetKcal kkal$pTxt ($todayMealsCount catatan)"
                 } else {
-                    "Target $calorieTargetKcal kkal • Ketik cepat atau tempel teks"
+                    if (coachGoal == CoachGoal.STRENGTH) {
+                        "Acuan $calorieTargetKcal kkal • Protein ${proteinGoalG}g • Tempel atau ketik angka"
+                    } else {
+                        "Acuan $calorieTargetKcal kkal • Tempel ringkasan atau ketik angka saja"
+                    }
                 },
                 done = todayMealsCount > 0,
                 action = CoachAction(ActionType.LOG_MEAL, if (todayMealsCount > 0) "+ Tambah" else "Catat")
@@ -838,6 +1039,67 @@ object RecommendationEngine {
             )
         )
 
+        // Ringkasan Evaluasi 7 Hari (data faktual, realistis, tanpa angka buatan)
+        val dailyIntakeTotals = weekIntakeLogs.groupBy { it.dateKey }.mapValues { (_, list) -> list.sumOf { it.kcal } }
+        val intakeDaysLogged = dailyIntakeTotals.size
+        val avgDailyIntakeKcal = if (intakeDaysLogged >= 2) {
+            (dailyIntakeTotals.values.sum().toDouble() / intakeDaysLogged).roundToInt()
+        } else null
+        val trend7dText = if (weightLogs.size >= 2) {
+            "${UnitFormatter.formatSignedWeight(trend.delta7dEmaKg, wUnit)} (7 hr)"
+        } else {
+            "Belum cukup data"
+        }
+        val weeklyTakeaway = when {
+            weekSessionsCount == 0 && intakeDaysLogged == 0 ->
+                "Belum ada cukup data 7 hari terakhir. Mulai dari 1 sesi singkat & catat makan hari ini supaya evaluasi mingguan mulai terbentuk."
+            coachGoal == CoachGoal.WEIGHT_LOSS && avgDailyIntakeKcal != null && avgDailyIntakeKcal > calorieTargetKcal + 200 ->
+                "Rata-rata asupan 7 hari ($avgDailyIntakeKcal kkal) masih +${avgDailyIntakeKcal - calorieTargetKcal} kkal di atas acuan defisit. Fokus rapikan porsi 1 jadwal makan minggu ini."
+            coachGoal == CoachGoal.STRENGTH && muscleLoad.activeCount < 4 && weekSessionsCount > 0 ->
+                "Baru ${muscleLoad.activeCount}/${muscleLoad.totalGroups} kelompok otot terlatih 7 hari ini. Tambahkan variasi tubuh atas/core atau kaki agar seimbang."
+            weekSessionsCount >= profile.weeklySessionsGoal ->
+                "Target ${profile.weeklySessionsGoal} sesi/minggu sudah tercapai ($weekSessionsCount sesi). Pertahankan ritme dan pastikan tidur & pemulihan cukup."
+            else ->
+                "Sudah $weekSessionsCount/${profile.weeklySessionsGoal} sesi minggu ini dengan ${muscleLoad.activeCount}/${muscleLoad.totalGroups} kelompok otot aktif. Lanjutkan bertahap sesuai kondisi badan."
+        }
+        val weeklyReview = WeeklyReviewSummary(
+            sessionsDone = weekSessionsCount,
+            sessionsGoal = profile.weeklySessionsGoal,
+            weightDaysLogged = weekWeightDaysCount,
+            avgDailyIntakeKcal = avgDailyIntakeKcal,
+            intakeDaysLogged = intakeDaysLogged,
+            targetCalorieKcal = calorieTargetKcal,
+            activeMuscleGroups = muscleLoad.activeCount,
+            totalMuscleGroups = muscleLoad.totalGroups,
+            trend7dText = trend7dText,
+            takeaway = weeklyTakeaway
+        )
+
+        val previewSteps = primaryAction.presetId?.let { pid ->
+            val p = ExerciseCatalog.findPreset(pid)
+            ExerciseCatalog.buildAdaptedSessionSteps(p, primaryAction.scale, hasDumbbell, hasJumpRope, hasTummyTrimmer)
+        }.orEmpty()
+        val previewExerciseNames = when {
+            previewSteps.isNotEmpty() -> previewSteps.map { it.name }.distinct()
+            primaryAction.type == ActionType.LOG_RUN -> listOf("Jogging / Jalan Cepat")
+            else -> emptyList()
+        }
+        val equipmentKeys = previewSteps.mapNotNull { step ->
+            ExerciseCatalog.findById(step.exerciseId)?.let { ExerciseCatalog.requiredEquipmentKey(it) }
+        }.distinct()
+        val equipmentNeededLabel = when {
+            primaryAction.type == ActionType.LOG_RUN -> "Sepatu lari / Tanpa alat"
+            equipmentKeys.isEmpty() -> "Tanpa alat"
+            else -> "Alat: " + equipmentKeys.joinToString(", ") {
+                when (it) {
+                    "dumbbell" -> "Dumbbell"
+                    "jump_rope" -> "Tali Skipping"
+                    "tummy_trimmer" -> "Tummy Trimmer"
+                    else -> it
+                }
+            }
+        }
+
         return DailyGuidePlan(
             mode = mode,
             headline = headline,
@@ -851,7 +1113,12 @@ object RecommendationEngine {
             tomorrowPreview = tomorrowPreview,
             consecutiveActiveDays = consecutiveDays,
             readinessScore = readinessScore,
-            todaySkip = todaySkip
+            todaySkip = todaySkip,
+            previewExerciseNames = previewExerciseNames,
+            equipmentNeededLabel = equipmentNeededLabel,
+            loadStatusLabel = loadStatusLabel,
+            goalStrategySummary = goalStrategySummary,
+            weeklyReview = weeklyReview
         )
     }
 }

@@ -21,6 +21,18 @@ enum class Sex(val labelId: String) {
 }
 
 @Serializable
+enum class ActivityLevel(
+    val labelId: String,
+    val shortDesc: String,
+    val multiplier: Double
+) {
+    SEDENTARY("Banyak Duduk", "Kerja meja, minim jalan kaki", 1.20),
+    LIGHT("Aktivitas Ringan", "Jalan santai / gerak 1–3×/mgg", 1.375),
+    MODERATE("Cukup Aktif", "Banyak gerak / latihan 3–5×/mgg", 1.55),
+    VERY_ACTIVE("Sangat Aktif", "Kerja fisik / latihan intens rutin", 1.725)
+}
+
+@Serializable
 enum class ExerciseCategory(val labelId: String) {
     KARDIO("Kardio"),
     KEKUATAN("Kekuatan & Core"),
@@ -54,6 +66,7 @@ data class Profile(
     val shortGoalKg: Double = 67.0,
     val longGoalKg: Double = 64.0,
     val baselineTdee: Int = 2150,
+    val activityLevel: ActivityLevel = ActivityLevel.LIGHT,
     val estimatedDailyIntakeKcal: Int? = null,
     val weeklyWeightLogsGoal: Int = 5,
     val weeklySessionsGoal: Int = 4,
@@ -245,7 +258,10 @@ data class AppSettings(
     val onboardingCompleted: Boolean = false,
     val simpleMode: Boolean = true,
     val skipLogs: List<DaySkipLog> = emptyList(),
-    val favoriteMeals: List<SavedMealTemplate> = emptyList()
+    val favoriteMeals: List<SavedMealTemplate> = emptyList(),
+    val hasDumbbell: Boolean = false,
+    val hasJumpRope: Boolean = false,
+    val hasTummyTrimmer: Boolean = false
 )
 
 @Serializable

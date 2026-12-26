@@ -51,12 +51,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.app.TimePickerDialog
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import id.ritmafit.app.data.ExerciseCatalog
 import id.ritmafit.app.engine.MealTextParser
 import id.ritmafit.app.engine.MetEngine
 import id.ritmafit.app.engine.TdeeAdaptiveEngine
 import id.ritmafit.app.engine.UnitFormatter
 import id.ritmafit.app.engine.WeightTrendEngine
+import id.ritmafit.app.model.ActivityLevel
 import id.ritmafit.app.model.AppSettings
 import id.ritmafit.app.model.BackupPayload
 import id.ritmafit.app.model.DistanceUnit
@@ -64,6 +66,7 @@ import id.ritmafit.app.model.ExerciseDef
 import id.ritmafit.app.model.IntakeLog
 import id.ritmafit.app.model.MealType
 import id.ritmafit.app.model.Profile
+import id.ritmafit.app.model.SessionTimelineStep
 import id.ritmafit.app.model.Sex
 import id.ritmafit.app.model.SkipReason
 import id.ritmafit.app.model.WaistLog
@@ -105,7 +108,9 @@ fun RitmaFitBottomSheetHost(
     onSaveWaist: (WaistLog?, Double, String, String) -> Unit,
     onDeleteWaist: (WaistLog) -> Unit,
     onStartExercise: (ExerciseDef) -> Unit,
+    onStartCustomSession: (String, String, String?, List<SessionTimelineStep>) -> Unit,
     onSaveManualWorkout: (WorkoutSession?, String, String, String, Int, Double, Int, Int?, String) -> Unit,
+    onSaveWorkoutFeedback: (WorkoutSession, Int, String) -> Unit,
     onDeleteWorkout: (WorkoutSession) -> Unit,
     onSaveSkip: (SkipReason, String) -> Unit,
     onClearSkip: () -> Unit,
@@ -113,7 +118,7 @@ fun RitmaFitBottomSheetHost(
     onEditProfile: (Profile) -> Unit,
     onNewProfile: () -> Unit,
     onDeleteProfile: (String) -> Unit,
-    onSaveProfile: (Profile?, String, Int, Sex, Double, Double, Double, Double, Int, Int?) -> Unit,
+    onSaveProfile: (Profile?, String, Int, Sex, ActivityLevel, Double, Double, Double, Double, Int, Int?) -> Unit,
     onSetWeightUnit: (WeightUnit) -> Unit,
     onSetDistanceUnit: (DistanceUnit) -> Unit,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
@@ -150,7 +155,19 @@ fun RitmaFitBottomSheetHost(
                 )
                 is ActiveSheet.WaistEditor -> WaistEditorSheetContent(sheet.existing, metrics, onSaveWaist, onDeleteWaist)
                 is ActiveSheet.ExerciseDetail -> ExerciseDetailContent(sheet.exercise, metrics, onStartExercise)
-                is ActiveSheet.ManualWorkout -> ManualWorkoutContent(sheet.existing, metrics, onSaveManualWorkout, onDeleteWorkout)
+                is ActiveSheet.SessionPreview -> SessionPreviewSheetContent(
+                    sheet, metrics, settings, onUpdateSettings, onStartCustomSession
+                )
+                is ActiveSheet.ManualWorkout -> ManualWorkoutContent(
+                    existing = sheet.existing,
+                    runOnly = sheet.runOnly,
+                    suggestedDurationMin = sheet.suggestedDurationMin,
+                    suggestedDistanceKm = sheet.suggestedDistanceKm,
+                    metrics = metrics,
+                    onSave = onSaveManualWorkout,
+                    onDelete = onDeleteWorkout
+                )
+                is ActiveSheet.WorkoutFeedback -> WorkoutFeedbackSheetContent(sheet.session, onSaveWorkoutFeedback)
                 ActiveSheet.SkipWorkout -> SkipWorkoutSheetContent(metrics, onSaveSkip, onClearSkip)
                 is ActiveSheet.ProfileManager -> ProfileManagerContent(
                     sheet, metrics, allProfiles, onSwitchProfile, onEditProfile, onNewProfile, onDeleteProfile, onSaveProfile
@@ -349,70 +366,217 @@ private fun ExerciseDetailContent(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ManualWorkoutContent(
     existing: WorkoutSession?,
+    runOnly: Boolean,
+    suggestedDurationMin: Int?,
+    suggestedDistanceKm: Double?,
     metrics: DashboardMetrics,
     onSave: (WorkoutSession?, String, String, String, Int, Double, Int, Int?, String) -> Unit,
     onDelete: (WorkoutSession) -> Unit
 ) {
     val dUnit = metrics.profile.distanceUnit
-    var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "Jogging Sore") }
-    var exId by remember(existing?.id) { mutableStateOf(existing?.exerciseId ?: "jogging-lari") }
+    var exId by remember(existing?.id, runOnly) {
+        mutableStateOf(
+            existing?.exerciseId ?: if (runOnly) "jogging-lari" else "push-up"
+        )
+    }
+    val selectedEx = remember(exId) { ExerciseCatalog.findById(exId) ?: ExerciseCatalog.exercises.first() }
+    val supportsDistance = runOnly || selectedEx.id == "jogging-lari" || selectedEx.id == "brisk-walk"
+
+    fun defaultTitleFor(ex: ExerciseDef): String = when (ex.id) {
+        "jogging-lari" -> "Jogging / Lari"
+        "brisk-walk" -> "Jalan Cepat"
+        else -> ex.name
+    }
+
+    fun defaultDurationFor(ex: ExerciseDef): Int = when (ex.id) {
+        "jogging-lari", "brisk-walk" -> suggestedDurationMin ?: 25
+        else -> 10
+    }
+
+    var title by remember(existing?.id, runOnly) {
+        mutableStateOf(existing?.title ?: defaultTitleFor(selectedEx))
+    }
+    var userEditedTitle by remember(existing?.id) { mutableStateOf(existing != null) }
     var dateKey by remember(existing?.id) { mutableStateOf(existing?.dateKey ?: metrics.todayKey) }
-    var durMin by remember(existing?.id) { mutableStateOf(((existing?.durationSec ?: 1500) / 60).toString()) }
-    var dist by remember(existing?.id) { mutableStateOf(if ((existing?.distanceKm ?: 0.0) > 0.0) UnitFormatter.formatWeightValue(UnitFormatter.fromKm(existing!!.distanceKm, dUnit), WeightUnit.KG, 2) else "") }
-    var rpe by remember(existing?.id) { mutableStateOf((existing?.rpe ?: 6).toString()) }
+    var durMin by remember(existing?.id, runOnly) {
+        mutableStateOf(((existing?.durationSec ?: (defaultDurationFor(selectedEx) * 60)) / 60).toString())
+    }
+    var userEditedDur by remember(existing?.id) { mutableStateOf(existing != null) }
+    var dist by remember(existing?.id, runOnly) {
+        val initKm = existing?.distanceKm?.takeIf { it > 0.0 } ?: if (runOnly) suggestedDistanceKm else null
+        mutableStateOf(
+            if (initKm != null && initKm > 0.0) {
+                UnitFormatter.formatWeightValue(UnitFormatter.fromKm(initKm, dUnit), WeightUnit.KG, 1)
+            } else ""
+        )
+    }
+    var rpe by remember(existing?.id) { mutableStateOf(existing?.rpe ?: 6) }
     var hrOverride by remember(existing?.id) { mutableStateOf(existing?.hrOverrideKcal?.toString().orEmpty()) }
     var notes by remember(existing?.id) { mutableStateOf(existing?.notes.orEmpty()) }
     var exMenu by remember { mutableStateOf(false) }
 
-    Text(if (existing != null) "Edit Sesi / Aktivitas" else "Catat Sesi / Lari Manual", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-    Spacer(Modifier.height(10.dp))
-    RfTextField("Judul Sesi", title, { title = it })
-    Spacer(Modifier.height(8.dp))
-    Text("Gerakan Dasar", fontSize = 12.sp, color = RfColors.TextSecondary)
+    val parsedDurMin = durMin.toIntOrNull()?.coerceAtLeast(1) ?: defaultDurationFor(selectedEx)
+    val parsedDistKm = if (supportsDistance) {
+        UnitFormatter.parseDoubleSafe(dist, 0.0).takeIf { it > 0 }?.let { UnitFormatter.toKm(it, dUnit) } ?: 0.0
+    } else 0.0
+    val parsedHrOverride = hrOverride.trim().toIntOrNull()
+    val liveEstimateKcal = remember(selectedEx.id, parsedDurMin, parsedDistKm, parsedHrOverride, metrics.latestWeight.weightKg) {
+        val durSec = parsedDurMin * 60
+        if (parsedDistKm > 0.0 && parsedHrOverride == null) {
+            MetEngine.estimateRunCalories(parsedDistKm, durSec, metrics.latestWeight.weightKg).kcal
+        } else {
+            MetEngine.calculateCalories(selectedEx.met, metrics.latestWeight.weightKg, durSec, parsedHrOverride).kcal
+        }
+    }
+
+    Text(
+        when {
+            existing != null -> "Edit Sesi Latihan"
+            runOnly -> "Catat Lari / Jalan Cepat"
+            else -> "Catat Latihan Manual"
+        },
+        fontSize = 18.sp,
+        fontWeight = FontWeight.SemiBold
+    )
     Spacer(Modifier.height(4.dp))
-    Box {
-        SecondaryDarkButton(
-            text = "${ExerciseCatalog.findById(exId)?.name ?: exId} (MET ${ExerciseCatalog.findById(exId)?.met ?: 5.0})",
-            onClick = { exMenu = true },
-            modifier = Modifier.fillMaxWidth()
-        )
-        DropdownMenu(expanded = exMenu, onDismissRequest = { exMenu = false }, containerColor = RfColors.CardElevated) {
-            ExerciseCatalog.exercises.forEach { ex ->
-                DropdownMenuItem(
-                    text = { Text("${ex.name} (MET ${ex.met})", color = RfColors.TextPrimary, fontSize = 13.sp) },
-                    onClick = { exId = ex.id; exMenu = false }
+    Text(
+        if (runOnly) {
+            "Pilih Jogging atau Jalan Cepat, lalu sesuaikan durasi dan jarak yang kamu tempuh."
+        } else {
+            "Catat olahraga yang dilakukan tanpa timer aplikasi — judul & kolom menyesuaikan otomatis."
+        },
+        fontSize = 12.sp,
+        color = RfColors.TextSecondary,
+        lineHeight = 17.sp
+    )
+    Spacer(Modifier.height(10.dp))
+
+    if (runOnly) {
+        Text("Jenis Aktivitas", fontSize = 12.sp, color = RfColors.TextSecondary, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("jogging-lari" to "Jogging / Lari", "brisk-walk" to "Jalan Cepat").forEach { (id, label) ->
+                RfChip(
+                    label = label,
+                    selected = exId == id,
+                    accentPurple = true,
+                    onClick = {
+                        exId = id
+                        val nextEx = ExerciseCatalog.findById(id)
+                        if (nextEx != null && !userEditedTitle) title = defaultTitleFor(nextEx)
+                    },
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
+    } else {
+        Text("Jenis Latihan", fontSize = 12.sp, color = RfColors.TextSecondary, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(4.dp))
+        Box {
+            SecondaryDarkButton(
+                text = "${selectedEx.name} • ${selectedEx.category.labelId}",
+                onClick = { exMenu = true },
+                modifier = Modifier.fillMaxWidth()
+            )
+            DropdownMenu(expanded = exMenu, onDismissRequest = { exMenu = false }, containerColor = RfColors.CardElevated) {
+                ExerciseCatalog.exercises.forEach { ex ->
+                    DropdownMenuItem(
+                        text = { Text("${ex.name} (${ex.category.labelId})", color = RfColors.TextPrimary, fontSize = 13.sp) },
+                        onClick = {
+                            exId = ex.id
+                            if (!userEditedTitle) title = defaultTitleFor(ex)
+                            if (!userEditedDur) durMin = defaultDurationFor(ex).toString()
+                            if (ex.id != "jogging-lari" && ex.id != "brisk-walk") dist = ""
+                            exMenu = false
+                        }
+                    )
+                }
+            }
+        }
     }
+
+    Spacer(Modifier.height(8.dp))
+    RfTextField(
+        label = "Judul Sesi",
+        value = title,
+        onValueChange = {
+            title = it
+            userEditedTitle = it.isNotBlank()
+        },
+        placeholder = defaultTitleFor(selectedEx)
+    )
+
     Spacer(Modifier.height(8.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        RfTextField("Durasi (mnt)", durMin, { durMin = it }, Modifier.weight(1f), KeyboardType.Number)
-        RfTextField("Jarak (${dUnit.label}, ops.)", dist, { dist = it }, Modifier.weight(1f), KeyboardType.Decimal)
+        RfTextField(
+            label = "Durasi (menit)",
+            value = durMin,
+            onValueChange = {
+                durMin = it
+                userEditedDur = it.isNotBlank()
+            },
+            modifier = Modifier.weight(1f),
+            keyboardType = KeyboardType.Number
+        )
+        if (supportsDistance) {
+            RfTextField(
+                label = "Jarak (${dUnit.label}, ops.)",
+                value = dist,
+                onValueChange = { dist = it },
+                modifier = Modifier.weight(1f),
+                keyboardType = KeyboardType.Decimal,
+                placeholder = "mis. 3.5"
+            )
+        }
     }
-    Spacer(Modifier.height(8.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        RfTextField("RPE (1–10)", rpe, { rpe = it }, Modifier.weight(1f), KeyboardType.Number)
-        RfTextField("Override HR kkal", hrOverride, { hrOverride = it }, Modifier.weight(1f), KeyboardType.Number, "Otomatis")
+
+    Spacer(Modifier.height(10.dp))
+    Text("Seberapa berat rasanya? (RPE)", fontSize = 12.sp, color = RfColors.TextSecondary, fontWeight = FontWeight.Medium)
+    Spacer(Modifier.height(5.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        listOf(
+            4 to "Ringan (4)",
+            6 to "Pas (6)",
+            8 to "Berat (8)",
+            9 to "Maksimal (9)"
+        ).forEach { (valRpe, lbl) ->
+            RfChip(lbl, rpe == valRpe, accentPurple = true, onClick = { rpe = valRpe })
+        }
     }
-    Spacer(Modifier.height(8.dp))
+
+    Spacer(Modifier.height(10.dp))
+    RfTextField(
+        label = "Kalori dari Smartwatch (opsional)",
+        value = hrOverride,
+        onValueChange = { hrOverride = it },
+        keyboardType = KeyboardType.Number,
+        placeholder = "Kosongkan → otomatis ~$liveEstimateKcal kkal"
+    )
+    Spacer(Modifier.height(6.dp))
+    MetricPill(
+        "Perkiraan terbakar: ~$liveEstimateKcal kkal (berat ${UnitFormatter.formatWeight(metrics.latestWeight.weightKg, metrics.profile.weightUnit)})",
+        RfColors.OrangeSoft,
+        RfColors.OrangeBright
+    )
+
+    Spacer(Modifier.height(10.dp))
     DateQuickPickerRow(dateKey = dateKey, todayKey = metrics.todayKey, onDateChange = { dateKey = it })
     Spacer(Modifier.height(8.dp))
-    RfTextField("Catatan (opsional)", notes, { notes = it }, placeholder = "mis. jogging di taman")
-    Spacer(Modifier.height(8.dp))
-    Text("Berat aktif otomatis: ${UnitFormatter.formatWeight(metrics.latestWeight.weightKg, metrics.profile.weightUnit)}", fontSize = 11.5.sp, color = RfColors.TextMuted)
+    RfTextField(
+        label = "Catatan (opsional)",
+        value = notes,
+        onValueChange = { notes = it },
+        placeholder = if (supportsDistance) "mis. lari santai di taman" else "mis. 3 set × 12 repetisi"
+    )
     Spacer(Modifier.height(12.dp))
     PrimaryOrangeButton(
-        text = if (existing != null) "Simpan Perubahan" else "Simpan Sesi",
+        text = if (existing != null) "Simpan Perubahan" else "Simpan Sesi (~$liveEstimateKcal kkal)",
         onClick = {
-            val dur = durMin.toIntOrNull()?.coerceAtLeast(1) ?: 15
-            val distKm = UnitFormatter.parseDoubleSafe(dist, 0.0).takeIf { it > 0 }?.let { UnitFormatter.toKm(it, dUnit) } ?: 0.0
-            val rpeInt = rpe.toIntOrNull() ?: 6
-            val hrInt = hrOverride.trim().toIntOrNull()
-            onSave(existing, title, exId, dateKey, dur, distKm, rpeInt, hrInt, notes)
+            onSave(existing, title, exId, dateKey, parsedDurMin, parsedDistKm, rpe, parsedHrOverride, notes)
         }
     )
     if (existing != null) {
@@ -424,6 +588,93 @@ private fun ManualWorkoutContent(
             modifier = Modifier.fillMaxWidth()
         )
     }
+}
+
+@Composable
+private fun WorkoutFeedbackSheetContent(
+    session: WorkoutSession,
+    onConfirm: (WorkoutSession, Int, String) -> Unit
+) {
+    var selectedRpe by remember(session.id) { mutableStateOf(session.rpe ?: 6) }
+    var note by remember(session.id) { mutableStateOf("") }
+
+    val rpeOptions = listOf(
+        Triple(4, "Ringan (RPE 4)", "Napas santai, tubuh masih terasa segar"),
+        Triple(6, "Pas / Moderat (RPE 6)", "Terasa bekerja, tempo tetap terkontrol"),
+        Triple(8, "Cukup Berat (RPE 8)", "Napas cukup cepat, otot terasa menantang"),
+        Triple(9, "Maksimal (RPE 9)", "Hampir habis tenaga, perlu pemulihan ekstra")
+    )
+
+    EyebrowText("Sesi Selesai & Tercatat")
+    Text(session.title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        MetricPill(UnitFormatter.formatDuration(session.durationSec), RfColors.PurpleSoft, Color(0xFFC4B5FD))
+        MetricPill("${session.kcal} kkal", RfColors.OrangeSoft, RfColors.OrangeBright)
+        if (session.exercises.isNotEmpty()) {
+            MetricPill("${session.exercises.size} gerakan", RfColors.GoodSoft, RfColors.Good)
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+    Text(
+        "Seberapa berat rasanya sesi ini?",
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = RfColors.TextPrimary
+    )
+    Text(
+        "Pilihanmu membantu Coach menilai beban tubuh sebenarnya, bukan sekadar tebakan rumus.",
+        fontSize = 12.sp,
+        color = RfColors.TextSecondary,
+        lineHeight = 17.sp
+    )
+    Spacer(Modifier.height(10.dp))
+
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        rpeOptions.forEach { (rpeVal, label, desc) ->
+            val selected = selectedRpe == rpeVal
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 50.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (selected) RfColors.OrangeSoft else Color(0x0BFFFFFF))
+                    .border(
+                        1.dp,
+                        if (selected) Color(0x80FF6A1A) else RfColors.BorderSubtle,
+                        RoundedCornerShape(14.dp)
+                    )
+                    .clickable { selectedRpe = rpeVal }
+                    .padding(horizontal = 13.dp, vertical = 10.dp)
+                    .testTag("workout_rpe_$rpeVal")
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        label,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (selected) RfColors.OrangeBright else RfColors.TextPrimary
+                    )
+                    Text(desc, fontSize = 11.5.sp, color = RfColors.TextSecondary)
+                }
+            }
+        }
+    }
+
+    Spacer(Modifier.height(10.dp))
+    RfTextField(
+        label = "Catatan singkat (opsional)",
+        value = note,
+        onValueChange = { note = it },
+        placeholder = "mis. lutut nyaman, napas lebih stabil…"
+    )
+    Spacer(Modifier.height(14.dp))
+    PrimaryOrangeButton(
+        text = "Simpan Evaluasi (RPE $selectedRpe/10)",
+        onClick = { onConfirm(session, selectedRpe, note) },
+        modifier = Modifier.testTag("workout_feedback_save_button")
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -502,7 +753,7 @@ private fun ProfileManagerContent(
     onEdit: (Profile) -> Unit,
     onNew: () -> Unit,
     onDelete: (String) -> Unit,
-    onSave: (Profile?, String, Int, Sex, Double, Double, Double, Double, Int, Int?) -> Unit
+    onSave: (Profile?, String, Int, Sex, ActivityLevel, Double, Double, Double, Double, Int, Int?) -> Unit
 ) {
     if (sheet.editing != null || sheet.creatingNew) {
         val base = sheet.editing
@@ -510,12 +761,20 @@ private fun ProfileManagerContent(
         var name by remember(base?.id) { mutableStateOf(base?.name.orEmpty()) }
         var age by remember(base?.id) { mutableStateOf((base?.age ?: 28).toString()) }
         var sex by remember(base?.id) { mutableStateOf(base?.sex ?: Sex.MALE) }
+        var activityLevel by remember(base?.id) { mutableStateOf(base?.activityLevel ?: ActivityLevel.LIGHT) }
         var height by remember(base?.id) { mutableStateOf((base?.heightCm ?: 170.0).roundToInt().toString()) }
         var startW by remember(base?.id) { mutableStateOf(UnitFormatter.formatWeightValue(base?.startWeightKg ?: 70.0, wUnit, 1)) }
         var cp1 by remember(base?.id) { mutableStateOf(UnitFormatter.formatWeightValue(base?.shortGoalKg ?: 67.0, wUnit, 1)) }
         var cp2 by remember(base?.id) { mutableStateOf(UnitFormatter.formatWeightValue(base?.longGoalKg ?: 64.0, wUnit, 1)) }
         var tdee by remember(base?.id) { mutableStateOf((base?.baselineTdee ?: 2150).toString()) }
         var intake by remember(base?.id) { mutableStateOf(base?.estimatedDailyIntakeKcal?.toString().orEmpty()) }
+
+        fun recalcBaseline(nextSex: Sex = sex, nextAct: ActivityLevel = activityLevel) {
+            val wKg = UnitFormatter.toKg(UnitFormatter.parseDoubleSafe(startW, base?.startWeightKg ?: 70.0), wUnit)
+            val hCm = UnitFormatter.parseDoubleSafe(height, base?.heightCm ?: 170.0)
+            val aYr = age.toIntOrNull() ?: base?.age ?: 28
+            tdee = TdeeAdaptiveEngine.calculateBaselineTdee(wKg, hCm, aYr, nextSex, nextAct).toString()
+        }
 
         Text(if (base == null) "Tambah Profil Baru" else "Edit Profil", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(10.dp))
@@ -528,7 +787,56 @@ private fun ProfileManagerContent(
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             Sex.entries.forEach { s ->
-                RfChip(s.labelId, sex == s, accentPurple = true, onClick = { sex = s }, modifier = Modifier.weight(1f))
+                RfChip(
+                    s.labelId,
+                    sex == s,
+                    accentPurple = true,
+                    onClick = {
+                        sex = s
+                        recalcBaseline(nextSex = s)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("Tingkat Aktivitas Harian", fontSize = 12.sp, color = RfColors.TextSecondary, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(5.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ActivityLevel.entries.forEach { lvl ->
+                val selected = activityLevel == lvl
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 46.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) RfColors.PurpleSoft else Color(0x0BFFFFFF))
+                        .border(
+                            1.dp,
+                            if (selected) Color(0x887C5CFF) else RfColors.BorderSubtle,
+                            RoundedCornerShape(12.dp)
+                        )
+                        .clickable {
+                            activityLevel = lvl
+                            recalcBaseline(nextAct = lvl)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            lvl.labelId,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selected) Color(0xFFE0D4FF) else RfColors.TextPrimary
+                        )
+                        Text(lvl.shortDesc, fontSize = 11.sp, color = RfColors.TextMuted)
+                    }
+                    Text(
+                        "×${lvl.multiplier}",
+                        style = tabularStyle(11.5f, FontWeight.SemiBold, if (selected) RfColors.VioletText else RfColors.TextMuted)
+                    )
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -552,6 +860,7 @@ private fun ProfileManagerContent(
                     name,
                     age.toIntOrNull() ?: 28,
                     sex,
+                    activityLevel,
                     UnitFormatter.parseDoubleSafe(height, 170.0),
                     UnitFormatter.toKg(UnitFormatter.parseDoubleSafe(startW, 70.0), wUnit),
                     UnitFormatter.toKg(UnitFormatter.parseDoubleSafe(cp1, 67.0), wUnit),
@@ -707,6 +1016,18 @@ private fun SettingsContent(
     }
 
     Spacer(Modifier.height(10.dp))
+    EyebrowText("Peralatan Latihan yang Dimiliki")
+    Text(
+        "Coach otomatis menyesuaikan rekomendasi latihan agar tidak memaksa gerakan dengan alat yang belum kamu miliki.",
+        fontSize = 11.5.sp,
+        color = RfColors.TextMuted,
+        lineHeight = 16.sp
+    )
+    SwitchRow("Punya Dumbbell", settings.hasDumbbell) { v -> onUpdateSettings { it.copy(hasDumbbell = v) } }
+    SwitchRow("Punya Tali Skipping", settings.hasJumpRope) { v -> onUpdateSettings { it.copy(hasJumpRope = v) } }
+    SwitchRow("Punya Tummy Trimmer / Ab Roller", settings.hasTummyTrimmer) { v -> onUpdateSettings { it.copy(hasTummyTrimmer = v) } }
+
+    Spacer(Modifier.height(10.dp))
     EyebrowText("Timer & Perhitungan")
     SwitchRow("Suara Timer", settings.soundEnabled) { v -> onUpdateSettings { it.copy(soundEnabled = v) } }
     SwitchRow("TDEE Adaptif Otomatis", settings.adaptiveTdeeEnabled) { v -> onUpdateSettings { it.copy(adaptiveTdeeEnabled = v) } }
@@ -748,6 +1069,7 @@ private fun SettingsContent(
         "Detail Perhitungan\n" +
             "• Kalori: ${MetEngine.FORMULA_LABEL}\n" +
             "• BMR Mifflin-St Jeor: $bmr kkal/hr\n" +
+            "• Aktivitas: ${p.activityLevel.labelId} (×${p.activityLevel.multiplier})\n" +
             "• Baseline TDEE: ${p.baselineTdee} kkal/hr\n" +
             "• EMA-7 α=0.25 | EMA-14 α≈0.133\n" +
             "• Penyimpanan: Tersimpan di perangkat ini"

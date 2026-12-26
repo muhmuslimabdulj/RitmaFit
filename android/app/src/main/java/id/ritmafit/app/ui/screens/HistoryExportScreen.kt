@@ -30,7 +30,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,10 +48,12 @@ import id.ritmafit.app.engine.SnapshotRange
 import id.ritmafit.app.engine.UnitFormatter
 import id.ritmafit.app.model.DaySkipLog
 import id.ritmafit.app.model.IntakeLog
+import id.ritmafit.app.model.WaistLog
 import id.ritmafit.app.model.WeightLog
 import id.ritmafit.app.model.WorkoutSession
 import id.ritmafit.app.ui.DashboardMetrics
 import id.ritmafit.app.ui.components.RouteMiniMap
+import id.ritmafit.app.ui.components.WaistTrendChart
 import id.ritmafit.app.ui.components.WeeklyCaloriesBarChart
 import id.ritmafit.app.ui.components.WeightTrendChart
 import id.ritmafit.app.ui.theme.BentoCard
@@ -89,6 +94,8 @@ fun HistoryExportScreen(
     onOpenManualWorkout: () -> Unit,
     onEditWorkout: (WorkoutSession) -> Unit,
     onDeleteWorkout: (WorkoutSession) -> Unit,
+    onOpenWaistSheet: () -> Unit,
+    onEditWaist: (WaistLog) -> Unit,
     onDeleteSkipLog: (DaySkipLog) -> Unit,
     onImportGpx: () -> Unit,
     onImportTcx: () -> Unit,
@@ -197,6 +204,77 @@ fun HistoryExportScreen(
                                 if (selPt.noise.isNoise) {
                                     MetricPill("Fluktuasi cairan", RfColors.WarnSoft, RfColors.Warn)
                                 }
+                            }
+                        }
+                    }
+                }
+                item(key = "waist_trend_chart") {
+                    val chronoWaist = remember(metrics.waistLogs) { metrics.waistLogs.sortedBy { it.dateKey } }
+                    var selectedWaistIdx by remember(chronoWaist.size) { mutableStateOf<Int?>(null) }
+                    val selWaist = selectedWaistIdx?.let { chronoWaist.getOrNull(it) } ?: chronoWaist.lastOrNull()
+                    val totalDelta = if (chronoWaist.size >= 2) {
+                        chronoWaist.last().waistCm - chronoWaist.first().waistCm
+                    } else null
+
+                    BentoCard(variant = "default") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                EyebrowText("Indikator Komposisi Tubuh")
+                                Text("Tren Lingkar Pinggang", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
+                            }
+                            RfChip("+ Catat", true, accentPurple = true, onClick = onOpenWaistSheet)
+                        }
+                        if (chronoWaist.isNotEmpty()) {
+                            Spacer(Modifier.height(6.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                MetricPill(
+                                    "Terbaru ${String.format(java.util.Locale.US, "%.1f", chronoWaist.last().waistCm)} cm",
+                                    RfColors.GoodSoft,
+                                    RfColors.Good
+                                )
+                                if (totalDelta != null) {
+                                    val sign = if (totalDelta > 0) "+" else ""
+                                    MetricPill(
+                                        "$sign${String.format(java.util.Locale.US, "%.1f", totalDelta)} cm sejak awal",
+                                        if (totalDelta <= 0.0) RfColors.GoodSoft else RfColors.WarnSoft,
+                                        if (totalDelta <= 0.0) RfColors.Good else RfColors.Warn
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        WaistTrendChart(
+                            logs = chronoWaist,
+                            selectedIndex = selectedWaistIdx,
+                            onSelectIndex = { selectedWaistIdx = it }
+                        )
+                        if (selWaist != null) {
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0x0DFFFFFF))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "${UnitFormatter.formatShortDateId(selWaist.dateKey)} • ${String.format(java.util.Locale.US, "%.1f", selWaist.waistCm)} cm",
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = RfColors.TextPrimary,
+                                        fontSize = 12.5.sp
+                                    )
+                                    if (selWaist.note.isNotBlank()) {
+                                        Text(selWaist.note, fontSize = 11.sp, color = RfColors.TextMuted)
+                                    }
+                                }
+                                MiniActionChip("Edit") { onEditWaist(selWaist) }
                             }
                         }
                     }

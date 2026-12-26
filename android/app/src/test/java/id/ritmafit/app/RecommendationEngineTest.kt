@@ -2,12 +2,14 @@ package id.ritmafit.app
 
 import id.ritmafit.app.data.ExerciseCatalog
 import id.ritmafit.app.engine.LoadAndPlateauEngine
+import id.ritmafit.app.engine.MealTextParser
 import id.ritmafit.app.engine.RecommendationEngine
 import id.ritmafit.app.engine.TdeeAdaptiveEngine
 import id.ritmafit.app.engine.UnitFormatter
 import id.ritmafit.app.engine.WeightTrendEngine
 import id.ritmafit.app.model.CoachGoal
 import id.ritmafit.app.model.DaySkipLog
+import id.ritmafit.app.model.IntakeLog
 import id.ritmafit.app.model.MuscleGroup
 import id.ritmafit.app.model.Profile
 import id.ritmafit.app.model.ReadinessLevel
@@ -215,5 +217,101 @@ class RecommendationEngineTest {
         )
         assertEquals(RecommendationEngine.CoachMode.COMEBACK_AFTER_SKIP, busyPlan.mode)
         assertEquals("preset-quick-10", busyPlan.primaryAction.presetId)
+    }
+
+    @Test
+    fun equipmentAwarenessAdaptsPresetsAndExplainsExercises() {
+        val dbPreset = ExerciseCatalog.findPreset("preset-dumbbell-full")
+        val noGearSteps = ExerciseCatalog.buildAdaptedSessionSteps(
+            preset = dbPreset,
+            scale = 1.0,
+            hasDumbbell = false,
+            hasJumpRope = false,
+            hasTummyTrimmer = false
+        )
+        assertTrue(noGearSteps.isNotEmpty())
+        noGearSteps.forEach { step ->
+            val ex = ExerciseCatalog.findById(step.exerciseId)!!
+            assertTrue(
+                "Expected bodyweight replacement for ${ex.name}",
+                ExerciseCatalog.requiredEquipmentKey(ex) == null
+            )
+        }
+
+        val load = LoadAndPlateauEngine.calculateMuscleLoad7d(emptyList(), ExerciseCatalog.exercises, today)
+        val trend = WeightTrendEngine.analyze(emptyList())
+        val tdee = TdeeAdaptiveEngine.calculate(baseProfile, emptyList(), emptyList(), emptyList())
+        val acwr = LoadAndPlateauEngine.calculateAcwr(emptyList(), today)
+        val plateau = LoadAndPlateauEngine.detectPlateau(emptyList(), 70.0, 65.0)
+        val plan = RecommendationEngine.buildDailyGuide(
+            profile = baseProfile, weightLogs = emptyList(), workouts = emptyList(),
+            trend = trend, tdee = tdee, acwr = acwr, plateau = plateau, muscleLoad = load,
+            schedule = sched, todayKey = today,
+            weekWeightDaysCount = 0, weekSessionsCount = 0, weekDistanceKm = 0.0,
+            hasDumbbell = false, hasJumpRope = false, hasTummyTrimmer = false
+        )
+        assertEquals("Tanpa alat", plan.equipmentNeededLabel)
+        assertTrue(plan.previewExerciseNames.isNotEmpty())
+
+        val squat = ExerciseCatalog.findById("bodyweight-squat")!!
+        val why = RecommendationEngine.explainExerciseChoice(
+            ex = squat,
+            muscleLoad = load,
+            stepIndex = 1,
+            totalSteps = 5,
+            coachGoal = CoachGoal.BALANCED
+        )
+        assertTrue(why.contains("0%"))
+    }
+
+    @Test
+    fun goalModesRespectScienceAndAvoidFakeWarnings() {
+        // Strength mode: if weight is well above longGoalKg (74 > 65), should stay at maintenance/recomposition, NOT surplus
+        val recomp = MealTextParser.computeCalorieStrategy(
+            profile = baseProfile,
+            adaptiveTdee = 2200,
+            goal = CoachGoal.STRENGTH,
+            activeWeightKg = 74.0
+        )
+        assertEquals(2200, recomp.targetKcal)
+        assertTrue(recomp.modeBadge.contains("Rekomposisi"))
+
+        // Strength mode: if weight is near/below goal (65 <= 65 + 1.5), allow lean +100 surplus
+        val leanSurplus = MealTextParser.computeCalorieStrategy(
+            profile = baseProfile,
+            adaptiveTdee = 2200,
+            goal = CoachGoal.STRENGTH,
+            activeWeightKg = 65.5
+        )
+        assertEquals(2300, leanSurplus.targetKcal)
+
+        // Balanced mode should NOT show plateau warning even when plateau.isPlateau == true
+        val flatWeights = (0..15).map { d ->
+            val dk = UnitFormatter.addDays(today, -d.toLong())
+            WeightLog("w_$d", "p1", dk, "${dk}T06:30:00Z", 74.0)
+        }
+        val trend = WeightTrendEngine.analyze(flatWeights)
+        val plateau = LoadAndPlateauEngine.detectPlateau(trend.points, 70.0, 65.0)
+        val load = LoadAndPlateauEngine.calculateMuscleLoad7d(emptyList(), ExerciseCatalog.exercises, today)
+        val tdee = TdeeAdaptiveEngine.calculate(baseProfile, trend.points, emptyList(), emptyList())
+        val acwr = LoadAndPlateauEngine.calculateAcwr(emptyList(), today)
+        val weekIntakes = listOf(
+            IntakeLog("m1", "p1", today, 1900),
+            IntakeLog("m2", "p1", UnitFormatter.addDays(today, -1), 2100)
+        )
+
+        val balancedPlan = RecommendationEngine.buildDailyGuide(
+            profile = baseProfile, weightLogs = flatWeights, workouts = emptyList(),
+            trend = trend, tdee = tdee, acwr = acwr, plateau = plateau, muscleLoad = load,
+            schedule = sched, todayKey = today,
+            weekWeightDaysCount = 7, weekSessionsCount = 2, weekDistanceKm = 0.0,
+            coachGoal = CoachGoal.BALANCED,
+            weekIntakeLogs = weekIntakes
+        )
+        assertTrue(plateau.isPlateau)
+        assertFalse(balancedPlan.gaps.any { it.id == "gap_plateau" })
+        assertTrue(balancedPlan.mode != RecommendationEngine.CoachMode.PLATEAU_BOOST)
+        assertEquals(2000, balancedPlan.weeklyReview?.avgDailyIntakeKcal)
+        assertTrue(balancedPlan.loadStatusLabel.isNotBlank())
     }
 }

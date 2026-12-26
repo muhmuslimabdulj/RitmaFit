@@ -1,5 +1,6 @@
 package id.ritmafit.app.engine
 
+import id.ritmafit.app.model.ActivityLevel
 import id.ritmafit.app.model.IntakeLog
 import id.ritmafit.app.model.Profile
 import id.ritmafit.app.model.Sex
@@ -45,6 +46,17 @@ object TdeeAdaptiveEngine {
         return adj.roundToInt()
     }
 
+    fun calculateBaselineTdee(
+        weightKg: Double,
+        heightCm: Double,
+        age: Int,
+        sex: Sex,
+        activityLevel: ActivityLevel = ActivityLevel.LIGHT
+    ): Int {
+        val bmr = calculateBmrMifflin(weightKg, heightCm, age, sex)
+        return (bmr * activityLevel.multiplier).roundToInt().coerceIn(1200, 4500)
+    }
+
     fun calculate(
         profile: Profile,
         trendPoints: List<WeightTrendEngine.TrendPoint>,
@@ -56,7 +68,13 @@ object TdeeAdaptiveEngine {
         val baseline = if (profile.baselineTdee > 800) {
             profile.baselineTdee
         } else {
-            (calculateBmrMifflin(profile.startWeightKg, profile.heightCm, profile.age, profile.sex) * 1.4).roundToInt()
+            calculateBaselineTdee(
+                profile.startWeightKg,
+                profile.heightCm,
+                profile.age,
+                profile.sex,
+                profile.activityLevel
+            )
         }
 
         if (!enabled) {

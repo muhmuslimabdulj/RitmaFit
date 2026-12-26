@@ -47,4 +47,30 @@ class WeightTrendEngineTest {
         assertTrue(plateau.isPlateau)
         assertEquals("plateau", plateau.status)
     }
+
+    @Test
+    fun baselineTdeeScalesWithActivityLevel() {
+        val sedentary = id.ritmafit.app.engine.TdeeAdaptiveEngine.calculateBaselineTdee(
+            weightKg = 70.0, heightCm = 170.0, age = 28,
+            sex = id.ritmafit.app.model.Sex.MALE,
+            activityLevel = id.ritmafit.app.model.ActivityLevel.SEDENTARY
+        )
+        val light = id.ritmafit.app.engine.TdeeAdaptiveEngine.calculateBaselineTdee(
+            weightKg = 70.0, heightCm = 170.0, age = 28,
+            sex = id.ritmafit.app.model.Sex.MALE,
+            activityLevel = id.ritmafit.app.model.ActivityLevel.LIGHT
+        )
+        val moderate = id.ritmafit.app.engine.TdeeAdaptiveEngine.calculateBaselineTdee(
+            weightKg = 70.0, heightCm = 170.0, age = 28,
+            sex = id.ritmafit.app.model.Sex.MALE,
+            activityLevel = id.ritmafit.app.model.ActivityLevel.MODERATE
+        )
+        val veryActive = id.ritmafit.app.engine.TdeeAdaptiveEngine.calculateBaselineTdee(
+            weightKg = 70.0, heightCm = 170.0, age = 28,
+            sex = id.ritmafit.app.model.Sex.MALE,
+            activityLevel = id.ritmafit.app.model.ActivityLevel.VERY_ACTIVE
+        )
+        assertTrue(sedentary < light && light < moderate && moderate < veryActive)
+        assertEquals(1954, sedentary)
+    }
 }

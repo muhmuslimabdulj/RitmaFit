@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.ritmafit.app.engine.UnitFormatter
+import id.ritmafit.app.model.CoachGoal
 import id.ritmafit.app.model.IntakeLog
 import id.ritmafit.app.ui.DashboardMetrics
 import id.ritmafit.app.ui.theme.BentoCard
@@ -54,6 +55,7 @@ import kotlin.math.roundToInt
 @Composable
 fun DailyNutritionCard(
     metrics: DashboardMetrics,
+    coachGoal: CoachGoal,
     onAddMeal: () -> Unit,
     onEditMeal: (IntakeLog) -> Unit,
     onDeleteMeal: (IntakeLog) -> Unit,
@@ -61,11 +63,13 @@ fun DailyNutritionCard(
     onAdjustWater: (Int) -> Unit,
     onOpenWaist: () -> Unit
 ) {
-    val target = metrics.baseCalorieTargetKcal
+    val strategy = metrics.calorieStrategy
+    val target = strategy.targetKcal
     val eaten = metrics.todayIntakeKcal
     val diff = target - eaten
     val ratio = if (target > 0) (eaten.toFloat() / target).coerceIn(0f, 1f) else 0f
-    val over = diff < 0
+    val over = diff < -strategy.toleranceKcal
+    val inZone = eaten > 0 && abs(diff) <= strategy.toleranceKcal
 
     BentoCard(variant = "warm") {
         // Header + CTA
@@ -75,7 +79,14 @@ fun DailyNutritionCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(Modifier.weight(1f)) {
-                EyebrowText("Kalori Harian")
+                EyebrowText(
+                    when (coachGoal) {
+                        CoachGoal.WEIGHT_LOSS -> "Kuota Kalori Defisit"
+                        CoachGoal.BALANCED -> "Keseimbangan Kalori"
+                        CoachGoal.STRENGTH -> "Energi & Protein Otot"
+                        CoachGoal.RECOVERY -> "Energi & Hidrasi"
+                    }
+                )
                 Spacer(Modifier.height(3.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
@@ -106,11 +117,18 @@ fun DailyNutritionCard(
             }
         }
 
+        Spacer(Modifier.height(6.dp))
+        MetricPill(
+            text = strategy.modeBadge,
+            bgColor = if (coachGoal == CoachGoal.WEIGHT_LOSS) RfColors.OrangeSoft else RfColors.PurpleSoft,
+            textColor = if (coachGoal == CoachGoal.WEIGHT_LOSS) RfColors.OrangeBright else RfColors.VioletText
+        )
+
         Spacer(Modifier.height(8.dp))
         SegmentedProgressBar(
             ratio = ratio,
-            labelLeft = if (metrics.calorieTargetIsManual) "Target manual" else "Target otomatis (TDEE)",
-            labelRight = if (metrics.todayBurnKcal > 0) "Olahraga +${metrics.todayBurnKcal} kkal" else "Belum ada olahraga"
+            labelLeft = if (strategy.isManual) "Acuan manual" else "Acuan otomatis (TDEE ${metrics.tdee.adaptiveTdee})",
+            labelRight = if (metrics.todayBurnKcal > 0) "Aktivitas: ${metrics.todayBurnKcal} kkal" else "Belum ada aktivitas"
         )
         Spacer(Modifier.height(8.dp))
         Row(
@@ -118,18 +136,69 @@ fun DailyNutritionCard(
             horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            MetricPill(
-                text = if (over) "Lebih +${abs(diff)} kkal" else "Sisa $diff kkal",
-                bgColor = if (over) RfColors.WarnSoft else RfColors.GoodSoft,
-                textColor = if (over) RfColors.Warn else RfColors.Good
-            )
-            if (metrics.todayProteinG > 0.0 || metrics.profile.dailyProteinGoalG != null) {
+            val statusPillText = when {
+                inZone && coachGoal != CoachGoal.WEIGHT_LOSS -> "Dalam zona stabil"
+                diff < 0 -> "Lebih +${abs(diff)} kkal"
+                else -> "Sisa $diff kkal"
+            }
+            val statusBg = when {
+                over && coachGoal != CoachGoal.RECOVERY -> RfColors.WarnSoft
+                else -> RfColors.GoodSoft
+            }
+            val statusFg = when {
+                over && coachGoal != CoachGoal.RECOVERY -> RfColors.Warn
+                else -> RfColors.Good
+            }
+            MetricPill(text = statusPillText, bgColor = statusBg, textColor = statusFg)
+            if (coachGoal != CoachGoal.STRENGTH && (metrics.todayProteinG > 0.0 || metrics.profile.dailyProteinGoalG != null)) {
                 MetricPill(
                     text = "Protein ${metrics.todayProteinG.roundToInt()}/${metrics.dailyProteinGoalG} g",
                     bgColor = RfColors.PurpleSoft,
                     textColor = Color(0xFFC4B5FD)
                 )
             }
+        }
+
+        // Progress bar Protein menonjol khusus Mode Kekuatan
+        if (coachGoal == CoachGoal.STRENGTH) {
+            val pGoal = metrics.dailyProteinGoalG.coerceAtLeast(30)
+            val pRatio = (metrics.todayProteinG.toFloat() / pGoal.toFloat()).coerceIn(0f, 1f)
+            Spacer(Modifier.height(10.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0x147C5CFF))
+                    .border(1.dp, Color(0x367C5CFF), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Target Protein Harian", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = RfColors.VioletText)
+                    Text(
+                        "${metrics.todayProteinG.roundToInt()} / $pGoal g",
+                        style = tabularStyle(11.8f, FontWeight.SemiBold, RfColors.TextPrimary)
+                    )
+                }
+                Spacer(Modifier.height(5.dp))
+                SegmentedProgressBar(ratio = pRatio)
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = strategy.explanation,
+            fontSize = 11.2.sp,
+            color = RfColors.TextMuted,
+            lineHeight = 15.5.sp
+        )
+        if (!strategy.estimatedWeeklyRateNote.isNullOrBlank()) {
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = strategy.estimatedWeeklyRateNote,
+                fontSize = 11.sp,
+                color = RfColors.TextSecondary,
+                lineHeight = 15.sp
+            )
         }
 
         // Quick water & waist row

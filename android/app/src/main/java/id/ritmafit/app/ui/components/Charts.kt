@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import id.ritmafit.app.engine.UnitFormatter
 import id.ritmafit.app.engine.WeightTrendEngine
 import id.ritmafit.app.model.TrackPoint
+import id.ritmafit.app.model.WaistLog
 import id.ritmafit.app.model.WeightUnit
 import id.ritmafit.app.ui.theme.RfColors
 import id.ritmafit.app.ui.theme.tabularStyle
@@ -397,6 +398,153 @@ fun WeightTrendChart(
             )
             Text(
                 UnitFormatter.formatShortDateId(points.last().dateKey),
+                fontSize = 10.5.sp,
+                color = RfColors.TextMuted
+            )
+        }
+    }
+}
+
+/**
+ * Grafik Tren Lingkar Pinggang (cm) untuk melihat progres penurunan lemak secara objektif.
+ */
+@Composable
+fun WaistTrendChart(
+    logs: List<WaistLog>,
+    selectedIndex: Int?,
+    onSelectIndex: (Int) -> Unit
+) {
+    val chronological = remember(logs) { logs.sortedBy { it.dateKey } }
+    if (chronological.isEmpty()) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(104.dp)
+        ) {
+            Text(
+                "Belum ada catatan lingkar pinggang. Ukur 1× seminggu di sekitar pusar untuk melihat tren objektif.",
+                color = RfColors.TextMuted,
+                fontSize = 12.sp
+            )
+        }
+        return
+    }
+
+    val bounds = remember(chronological) {
+        val lo = chronological.minOf { it.waistCm }
+        val hi = chronological.maxOf { it.waistCm }
+        val margin = max(1.0, (hi - lo) * 0.22)
+        Triple(lo - margin, hi + margin, max(1.0, (hi + margin) - (lo - margin)))
+    }
+    val (minV, maxV, spanV) = bounds
+
+    Column(Modifier.fillMaxWidth()) {
+        Spacer(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(144.dp)
+                .pointerInput(chronological) {
+                    detectTapGestures { offset ->
+                        val padL = 28.dp.toPx()
+                        val padR = 14.dp.toPx()
+                        val innerW = max(1f, size.width - padL - padR)
+                        val ratio = ((offset.x - padL) / innerW).coerceIn(0f, 1f)
+                        val idx = if (chronological.size <= 1) 0 else (ratio * (chronological.size - 1)).roundToInt()
+                        onSelectIndex(idx.coerceIn(0, chronological.lastIndex))
+                    }
+                }
+                .drawWithCache {
+                    val padL = 28.dp.toPx()
+                    val padR = 14.dp.toPx()
+                    val padT = 14.dp.toPx()
+                    val padB = 16.dp.toPx()
+                    val innerW = max(1f, size.width - padL - padR)
+                    val innerH = max(1f, size.height - padT - padB)
+                    val stroke1 = 1.dp.toPx()
+                    val lineStroke = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    val dotStroke = Stroke(width = 1.4.dp.toPx())
+                    val rSel = 5.5.dp.toPx()
+                    val rNorm = 3.5.dp.toPx()
+
+                    fun xOf(i: Int): Float =
+                        if (chronological.size == 1) padL + innerW / 2f
+                        else padL + (i.toFloat() / (chronological.size - 1)) * innerW
+
+                    fun yOf(cm: Double): Float =
+                        padT + (((maxV - cm) / spanV).toFloat()) * innerH
+
+                    val linePath = Path()
+                    val areaPath = Path()
+                    val dots = Array(chronological.size) { Offset.Zero }
+                    chronological.forEachIndexed { i, item ->
+                        val x = xOf(i)
+                        val y = yOf(item.waistCm)
+                        dots[i] = Offset(x, y)
+                        if (i == 0) {
+                            linePath.moveTo(x, y)
+                            areaPath.moveTo(x, y)
+                        } else {
+                            linePath.lineTo(x, y)
+                            areaPath.lineTo(x, y)
+                        }
+                    }
+                    areaPath.lineTo(xOf(chronological.lastIndex), padT + innerH)
+                    areaPath.lineTo(xOf(0), padT + innerH)
+                    areaPath.close()
+
+                    val areaBrush = Brush.verticalGradient(
+                        listOf(RfColors.Good.copy(alpha = 0.22f), Color.Transparent),
+                        startY = padT,
+                        endY = padT + innerH
+                    )
+
+                    onDrawBehind {
+                        for (g in 0..2) {
+                            val y = padT + (innerH * g) / 2f
+                            drawLine(Color(0x11FFFFFF), Offset(padL, y), Offset(size.width - padR, y), stroke1)
+                        }
+                        if (chronological.size >= 2) {
+                            drawPath(areaPath, brush = areaBrush)
+                            drawPath(linePath, color = RfColors.Good, style = lineStroke)
+                        }
+                        if (selectedIndex != null && selectedIndex in dots.indices) {
+                            val sx = dots[selectedIndex].x
+                            drawLine(
+                                color = Color(0x40FFFFFF),
+                                start = Offset(sx, padT),
+                                end = Offset(sx, padT + innerH),
+                                strokeWidth = stroke1,
+                                pathEffect = GuideDashEffect
+                            )
+                        }
+                        for (i in dots.indices) {
+                            val isSel = selectedIndex == i
+                            val r = if (isSel) rSel else rNorm
+                            drawCircle(color = RfColors.Good, radius = r, center = dots[i])
+                            drawCircle(color = RfColors.BgRoot, radius = r, center = dots[i], style = dotStroke)
+                        }
+                    }
+                }
+        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                UnitFormatter.formatShortDateId(chronological.first().dateKey),
+                fontSize = 10.5.sp,
+                color = RfColors.TextMuted
+            )
+            Text(
+                "Rentang ${String.format(java.util.Locale.US, "%.1f", minV)}–${String.format(java.util.Locale.US, "%.1f", maxV)} cm",
+                fontSize = 10.sp,
+                color = RfColors.TextMuted
+            )
+            Text(
+                UnitFormatter.formatShortDateId(chronological.last().dateKey),
                 fontSize = 10.5.sp,
                 color = RfColors.TextMuted
             )

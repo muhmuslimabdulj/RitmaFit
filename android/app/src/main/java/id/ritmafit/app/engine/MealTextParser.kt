@@ -18,32 +18,6 @@ object MealTextParser {
         val proteinG: Double? = null
     )
 
-    data class QuickMealItem(
-        val label: String,
-        val kcal: Int,
-        val proteinG: Double
-    )
-
-    /** Pilihan cepat menu harian Indonesia (100% opsional — bisa dipakai, diubah, atau diketik manual saja). */
-    val QUICK_MEALS_ID: List<QuickMealItem> = listOf(
-        QuickMealItem("Nasi Putih (1 piring)", 205, 4.0),
-        QuickMealItem("Telur Rebus / Dadar", 95, 7.0),
-        QuickMealItem("Dada Ayam Panggang", 165, 31.0),
-        QuickMealItem("Ayam Goreng (1 ptg)", 260, 22.0),
-        QuickMealItem("Tempe Goreng (2 ptg)", 140, 10.0),
-        QuickMealItem("Tahu Kukus / Goreng (2)", 110, 9.0),
-        QuickMealItem("Nasi Goreng", 480, 14.0),
-        QuickMealItem("Bubur Ayam", 370, 15.0),
-        QuickMealItem("Gado-gado / Pecel", 340, 14.0),
-        QuickMealItem("Soto / Bakso", 350, 18.0),
-        QuickMealItem("Mie Instan", 380, 8.0),
-        QuickMealItem("Oatmeal (1 mangkuk)", 180, 6.0),
-        QuickMealItem("Roti Tawar + Selai", 210, 6.0),
-        QuickMealItem("Pisang (1 buah)", 105, 1.0),
-        QuickMealItem("Susu / Yogurt (1 gls)", 140, 8.0),
-        QuickMealItem("Kopi Susu Gula Aren", 190, 3.0)
-    )
-
     private val TOTAL_PREFIX = Regex(
         """^\s*(?:total|jumlah|subtotal|estimasi\s+total|grand\s+total|ringkasan)\b""",
         RegexOption.IGNORE_CASE
@@ -184,6 +158,110 @@ object MealTextParser {
         else -> MealType.SNACK
     }
 
+    data class CalorieStrategyInfo(
+        val targetKcal: Int,
+        val isManual: Boolean,
+        val modeBadge: String,
+        val explanation: String,
+        val toleranceKcal: Int,
+        val estimatedWeeklyRateNote: String? = null
+    )
+
+    /**
+     * Strategi kalori harian berbasis sains gizi (BMR/TDEE adaptif, batas aman kalori minimum,
+     * rekomposisi tubuh untuk mode Kekuatan jika berat masih di atas target, dan rentang estimasi realistis).
+     */
+    fun computeCalorieStrategy(
+        profile: Profile,
+        adaptiveTdee: Int,
+        goal: CoachGoal,
+        activeWeightKg: Double = profile.startWeightKg,
+        defaultDeficitKcal: Int = 400
+    ): CalorieStrategyInfo {
+        val manual = profile.dailyCalorieTargetKcal
+        val floor = if (profile.sex == id.ritmafit.app.model.Sex.FEMALE) 1200 else 1450
+        if (manual != null && manual >= 900) {
+            val delta = manual - adaptiveTdee
+            val deltaTxt = when {
+                delta <= -100 -> "Defisit ~${-delta} kkal dari TDEE ($adaptiveTdee kkal)"
+                delta >= 100 -> "Surplus ~+$delta kkal dari TDEE ($adaptiveTdee kkal)"
+                else -> "Mendekati kebutuhan harian TDEE ($adaptiveTdee kkal)"
+            }
+            return CalorieStrategyInfo(
+                targetKcal = manual,
+                isManual = true,
+                modeBadge = "Target Manual",
+                explanation = "$deltaTxt. Kalori olahraga dicatat terpisah sebagai progres aktivitas.",
+                toleranceKcal = 150
+            )
+        }
+
+        return when (goal) {
+            CoachGoal.WEIGHT_LOSS -> {
+                val requestedDeficit = defaultDeficitKcal.coerceIn(200, 600)
+                val target = max(floor, adaptiveTdee - requestedDeficit)
+                val actualDeficit = max(0, adaptiveTdee - target)
+                val estKgPerWeek = (actualDeficit * 7.0) / 7700.0
+                val lowRate = max(0.1, ((estKgPerWeek - 0.08) * 10.0).roundToInt() / 10.0)
+                val highRate = max(lowRate + 0.1, ((estKgPerWeek + 0.08) * 10.0).roundToInt() / 10.0)
+                val rateNote = if (actualDeficit >= 150) {
+                    "Estimasi kisaran turun ~${String.format(java.util.Locale.US, "%.1f", lowRate)}–${String.format(java.util.Locale.US, "%.1f", highRate)} kg/mgg (bukan angka pasti; dipengaruhi tidur, cairan & aktivitas harian)."
+                } else {
+                    "Dibatasi batas aman minimum ($floor kkal) agar kebutuhan gizi tetap terjaga."
+                }
+                CalorieStrategyInfo(
+                    targetKcal = target,
+                    isManual = false,
+                    modeBadge = if (actualDeficit > 0) "Defisit −$actualDeficit kkal/hr" else "Batas Aman ($floor kkal)",
+                    explanation = "TDEE $adaptiveTdee − $actualDeficit = $target kkal. Kalori olahraga tidak otomatis ditambah ke jatah makan agar defisit tetap akurat.",
+                    toleranceKcal = 100,
+                    estimatedWeeklyRateNote = rateNote
+                )
+            }
+            CoachGoal.BALANCED -> {
+                CalorieStrategyInfo(
+                    targetKcal = adaptiveTdee,
+                    isManual = false,
+                    modeBadge = "Maintenance (Jaga Berat)",
+                    explanation = "Sejajar kebutuhan energi harian (~$adaptiveTdee kkal ±150). Fokus menjaga berat stabil & kebugaran rutin.",
+                    toleranceKcal = 150
+                )
+            }
+            CoachGoal.STRENGTH -> {
+                // Secara ilmiah, jika berat saat ini masih di atas target akhir, rekomposisi (maintenance + protein tinggi)
+                // lebih tepat daripada surplus kalori agar otot berkembang tanpa menambah lemak berlebih.
+                val needsRecomp = activeWeightKg > profile.longGoalKg + 1.5
+                if (needsRecomp) {
+                    CalorieStrategyInfo(
+                        targetKcal = adaptiveTdee,
+                        isManual = false,
+                        modeBadge = "Rekomposisi (Maintenance + Protein)",
+                        explanation = "Berat saat ini masih di atas target; kalori dijaga setara TDEE (~$adaptiveTdee kkal) dengan protein tinggi agar otot tetap berkembang tanpa menumpuk lemak.",
+                        toleranceKcal = 150
+                    )
+                } else {
+                    val target = adaptiveTdee + 100
+                    CalorieStrategyInfo(
+                        targetKcal = target,
+                        isManual = false,
+                        modeBadge = "Surplus Tipis (+100 kkal)",
+                        explanation = "Tambahan ringan +100 kkal di atas TDEE ($adaptiveTdee kkal) + protein tinggi untuk mendukung pemulihan & kekuatan otot.",
+                        toleranceKcal = 150
+                    )
+                }
+            }
+            CoachGoal.RECOVERY -> {
+                CalorieStrategyInfo(
+                    targetKcal = adaptiveTdee,
+                    isManual = false,
+                    modeBadge = "Pemulihan (Cukup Energi)",
+                    explanation = "Prioritas hidrasi, tidur cukup, dan energi harian seimbang (~$adaptiveTdee kkal) tanpa tekanan diet ketat.",
+                    toleranceKcal = 250
+                )
+            }
+        }
+    }
+
     /**
      * Target kalori harian (manual bila diisi user, atau otomatis dari TDEE adaptif & target latihan).
      */
@@ -191,21 +269,15 @@ object MealTextParser {
         profile: Profile,
         adaptiveTdee: Int,
         goal: CoachGoal,
-        defaultDeficitKcal: Int = 400
+        defaultDeficitKcal: Int = 400,
+        activeWeightKg: Double = profile.startWeightKg
     ): Pair<Int, Boolean> {
-        val manual = profile.dailyCalorieTargetKcal
-        if (manual != null && manual >= 900) return manual to true
-        val floor = if (profile.sex == id.ritmafit.app.model.Sex.FEMALE) 1200 else 1450
-        val target = when (goal) {
-            CoachGoal.WEIGHT_LOSS -> max(floor, adaptiveTdee - defaultDeficitKcal.coerceIn(150, 750))
-            CoachGoal.STRENGTH -> adaptiveTdee + 100
-            CoachGoal.BALANCED, CoachGoal.RECOVERY -> adaptiveTdee
-        }
-        return target to false
+        val strategy = computeCalorieStrategy(profile, adaptiveTdee, goal, activeWeightKg, defaultDeficitKcal)
+        return strategy.targetKcal to strategy.isManual
     }
 
     /**
-     * Target protein harian (manual bila diisi, atau saran ringan ~1.6 g/kg untuk turun/kekuatan, 1.3 g/kg seimbang).
+     * Target protein harian (manual bila diisi, atau saran berbasis ISSN ~1.6 g/kg untuk turun berat/kekuatan, 1.3 g/kg seimbang).
      */
     fun computeDailyProteinGoalG(
         profile: Profile,
@@ -214,10 +286,16 @@ object MealTextParser {
     ): Int {
         val manual = profile.dailyProteinGoalG
         if (manual != null && manual >= 30) return manual
+        // Gunakan berat referensi lebih dekat ke target jika BMI/berat sangat tinggi agar target protein tetap realistis
+        val refKg = if (goal == CoachGoal.WEIGHT_LOSS && activeWeightKg > profile.longGoalKg + 15.0) {
+            ((activeWeightKg + profile.longGoalKg) / 2.0).coerceIn(40.0, 140.0)
+        } else {
+            activeWeightKg.coerceIn(35.0, 140.0)
+        }
         val mult = when (goal) {
             CoachGoal.STRENGTH, CoachGoal.WEIGHT_LOSS -> 1.6
             CoachGoal.BALANCED, CoachGoal.RECOVERY -> 1.3
         }
-        return (activeWeightKg.coerceIn(35.0, 180.0) * mult).roundToInt()
+        return (refKg * mult).roundToInt()
     }
 }

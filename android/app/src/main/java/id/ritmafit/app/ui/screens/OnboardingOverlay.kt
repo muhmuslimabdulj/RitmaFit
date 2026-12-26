@@ -58,11 +58,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import id.ritmafit.app.engine.TdeeAdaptiveEngine
 import id.ritmafit.app.engine.UnitFormatter
+import id.ritmafit.app.model.ActivityLevel
 import id.ritmafit.app.model.CoachGoal
 import id.ritmafit.app.model.Profile
 import id.ritmafit.app.model.Sex
 import id.ritmafit.app.ui.theme.EyebrowText
+import id.ritmafit.app.ui.theme.MetricPill
 import id.ritmafit.app.ui.theme.PrimaryOrangeButton
 import id.ritmafit.app.ui.theme.RfChip
 import id.ritmafit.app.ui.theme.RfColors
@@ -77,11 +80,27 @@ fun OnboardingOverlay(
     profile: Profile,
     currentWeightKg: Double,
     coachGoal: CoachGoal,
+    initialHasDumbbell: Boolean,
+    initialHasJumpRope: Boolean,
+    initialHasTummyTrimmer: Boolean,
     hasDemoData: Boolean,
     notifEnabled: Boolean,
     isReplayGuide: Boolean,
     onToggleNotifications: (Boolean) -> Unit,
-    onComplete: (name: String, age: Int, heightCm: Double, sex: Sex, currentWeightKg: Double, goalWeightKg: Double, coachGoal: CoachGoal, clearDemo: Boolean) -> Unit,
+    onComplete: (
+        name: String,
+        age: Int,
+        heightCm: Double,
+        sex: Sex,
+        activityLevel: ActivityLevel,
+        currentWeightKg: Double,
+        goalWeightKg: Double,
+        coachGoal: CoachGoal,
+        hasDumbbell: Boolean,
+        hasJumpRope: Boolean,
+        hasTummyTrimmer: Boolean,
+        clearDemo: Boolean
+    ) -> Unit,
     onSkip: () -> Unit
 ) {
     val wUnit = profile.weightUnit
@@ -90,9 +109,13 @@ fun OnboardingOverlay(
     var ageText by remember(profile.id) { mutableStateOf(profile.age.toString()) }
     var heightText by remember(profile.id) { mutableStateOf(profile.heightCm.toInt().toString()) }
     var sex by remember(profile.id) { mutableStateOf(profile.sex) }
+    var activityLevel by remember(profile.id) { mutableStateOf(profile.activityLevel) }
     var currentWText by remember(profile.id) { mutableStateOf(UnitFormatter.formatWeightValue(currentWeightKg, wUnit, 1)) }
     var goalWText by remember(profile.id) { mutableStateOf(UnitFormatter.formatWeightValue(profile.longGoalKg, wUnit, 1)) }
     var selectedGoal by remember(coachGoal) { mutableStateOf(coachGoal) }
+    var hasDumbbell by remember(initialHasDumbbell) { mutableStateOf(initialHasDumbbell) }
+    var hasJumpRope by remember(initialHasJumpRope) { mutableStateOf(initialHasJumpRope) }
+    var hasTummyTrimmer by remember(initialHasTummyTrimmer) { mutableStateOf(initialHasTummyTrimmer) }
     var startClean by remember(hasDemoData) { mutableStateOf(false) }
 
     BackHandler {
@@ -176,6 +199,7 @@ fun OnboardingOverlay(
                         onSelectStartClean = { startClean = it }
                     )
                     1 -> StepProfileSetup(
+                        wUnit = wUnit,
                         wUnitLabel = wUnit.label,
                         name = name,
                         onNameChange = { name = it },
@@ -185,12 +209,20 @@ fun OnboardingOverlay(
                         onHeightChange = { heightText = it },
                         sex = sex,
                         onSexChange = { sex = it },
+                        activityLevel = activityLevel,
+                        onActivityLevelChange = { activityLevel = it },
                         currentWText = currentWText,
                         onCurrentWChange = { currentWText = it },
                         goalWText = goalWText,
                         onGoalWChange = { goalWText = it },
                         selectedGoal = selectedGoal,
-                        onGoalChange = { selectedGoal = it }
+                        onGoalChange = { selectedGoal = it },
+                        hasDumbbell = hasDumbbell,
+                        onToggleDumbbell = { hasDumbbell = !hasDumbbell },
+                        hasJumpRope = hasJumpRope,
+                        onToggleJumpRope = { hasJumpRope = !hasJumpRope },
+                        hasTummyTrimmer = hasTummyTrimmer,
+                        onToggleTummyTrimmer = { hasTummyTrimmer = !hasTummyTrimmer }
                     )
                     2 -> StepSmartReminders(
                         notifEnabled = notifEnabled,
@@ -239,9 +271,13 @@ fun OnboardingOverlay(
                                 parsedAge,
                                 parsedHeight,
                                 sex,
+                                activityLevel,
                                 curKg,
                                 goalKg,
                                 selectedGoal,
+                                hasDumbbell,
+                                hasJumpRope,
+                                hasTummyTrimmer,
                                 startClean
                             )
                         }
@@ -300,8 +336,8 @@ private fun StepWelcomeGuide(
         GuideHabitRow(
             icon = Icons.Rounded.Restaurant,
             tint = RfColors.Good,
-            title = "3. Catat makan super fleksibel",
-            desc = "Boleh pilih menu cepat harian, simpan template favoritmu sendiri, atau cukup ketik kalorinya saja."
+            title = "3. Catat kalori super fleksibel",
+            desc = "Tempel ringkasan kalori (mis. dari Gemini AI), simpan template favoritmu sendiri, atau cukup ketik angka kalorinya saja."
         )
         GuideHabitRow(
             icon = Icons.Rounded.WaterDrop,
@@ -355,6 +391,7 @@ private fun StepWelcomeGuide(
 
 @Composable
 private fun StepProfileSetup(
+    wUnit: id.ritmafit.app.model.WeightUnit,
     wUnitLabel: String,
     name: String,
     onNameChange: (String) -> Unit,
@@ -364,13 +401,28 @@ private fun StepProfileSetup(
     onHeightChange: (String) -> Unit,
     sex: Sex,
     onSexChange: (Sex) -> Unit,
+    activityLevel: ActivityLevel,
+    onActivityLevelChange: (ActivityLevel) -> Unit,
     currentWText: String,
     onCurrentWChange: (String) -> Unit,
     goalWText: String,
     onGoalWChange: (String) -> Unit,
     selectedGoal: CoachGoal,
-    onGoalChange: (CoachGoal) -> Unit
+    onGoalChange: (CoachGoal) -> Unit,
+    hasDumbbell: Boolean,
+    onToggleDumbbell: () -> Unit,
+    hasJumpRope: Boolean,
+    onToggleJumpRope: () -> Unit,
+    hasTummyTrimmer: Boolean,
+    onToggleTummyTrimmer: () -> Unit
 ) {
+    val previewTdee = remember(ageText, heightText, currentWText, sex, activityLevel, wUnit) {
+        val wKg = UnitFormatter.toKg(UnitFormatter.parseDoubleSafe(currentWText, 70.0), wUnit).coerceIn(30.0, 250.0)
+        val hCm = UnitFormatter.parseDoubleSafe(heightText, 170.0).coerceIn(110.0, 230.0)
+        val aYr = (ageText.trim().toIntOrNull() ?: 28).coerceIn(12, 100)
+        TdeeAdaptiveEngine.calculateBaselineTdee(wKg, hCm, aYr, sex, activityLevel)
+    }
+
     EyebrowText("Kenali Dirimu")
     Text(
         "Supaya target kalori & latihan pas untukmu",
@@ -440,6 +492,50 @@ private fun StepProfileSetup(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Aktivitas Harian", fontSize = 12.sp, color = RfColors.TextSecondary, fontWeight = FontWeight.Medium)
+            MetricPill("Est. TDEE ~$previewTdee kkal", RfColors.PurpleSoft, Color(0xFFC4B5FD))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ActivityLevel.entries.forEach { lvl ->
+                val isSelected = activityLevel == lvl
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(if (isSelected) RfColors.PurpleSoft else Color(0x0BFFFFFF))
+                        .border(
+                            1.dp,
+                            if (isSelected) Color(0x887C5CFF) else RfColors.BorderSubtle,
+                            RoundedCornerShape(13.dp)
+                        )
+                        .clickable { onActivityLevelChange(lvl) }
+                        .padding(horizontal = 13.dp, vertical = 9.dp)
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            lvl.labelId,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isSelected) Color(0xFFE0D4FF) else RfColors.TextPrimary
+                        )
+                        Text(lvl.shortDesc, fontSize = 11.2.sp, color = RfColors.TextSecondary)
+                    }
+                    if (isSelected) {
+                        Icon(Icons.Rounded.CheckCircle, null, tint = RfColors.VioletText, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Fokus Utama Bersama Coach", fontSize = 12.sp, color = RfColors.TextSecondary, fontWeight = FontWeight.Medium)
         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             val goalDescriptions = listOf(
@@ -479,6 +575,38 @@ private fun StepProfileSetup(
                     }
                 }
             }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Peralatan di Rumah (Opsional)", fontSize = 12.sp, color = RfColors.TextSecondary, fontWeight = FontWeight.Medium)
+        Text(
+            "Kosongkan jika hanya ingin latihan berat badan tanpa alat.",
+            fontSize = 11.2.sp,
+            color = RfColors.TextMuted
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            RfChip(
+                label = "${if (hasDumbbell) "✓ " else ""}Dumbbell",
+                selected = hasDumbbell,
+                accentPurple = true,
+                onClick = onToggleDumbbell,
+                modifier = Modifier.weight(1f)
+            )
+            RfChip(
+                label = "${if (hasJumpRope) "✓ " else ""}Skipping",
+                selected = hasJumpRope,
+                accentPurple = true,
+                onClick = onToggleJumpRope,
+                modifier = Modifier.weight(1f)
+            )
+            RfChip(
+                label = "${if (hasTummyTrimmer) "✓ " else ""}Ab Roller",
+                selected = hasTummyTrimmer,
+                accentPurple = true,
+                onClick = onToggleTummyTrimmer,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }

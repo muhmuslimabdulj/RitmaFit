@@ -20,6 +20,7 @@ import id.ritmafit.app.engine.SnapshotRange
 import id.ritmafit.app.engine.TdeeAdaptiveEngine
 import id.ritmafit.app.engine.UnitFormatter
 import id.ritmafit.app.engine.WeightTrendEngine
+import id.ritmafit.app.model.ActivityLevel
 import id.ritmafit.app.model.AppSettings
 import id.ritmafit.app.model.BackupPayload
 import id.ritmafit.app.model.CoachGoal
@@ -97,6 +98,7 @@ data class DashboardMetrics(
     val todayBurnKcal: Int,
     val baseCalorieTargetKcal: Int,
     val calorieTargetIsManual: Boolean,
+    val calorieStrategy: MealTextParser.CalorieStrategyInfo,
     val dailyProteinGoalG: Int,
     val todayWaterMl: Int,
     val latestWaist: WaistLog?,
@@ -113,7 +115,21 @@ sealed class ActiveSheet {
     data class MealEditor(val existing: IntakeLog? = null, val defaultMealType: MealType? = null) : ActiveSheet()
     data class WaistEditor(val existing: WaistLog? = null) : ActiveSheet()
     data class ExerciseDetail(val exercise: ExerciseDef) : ActiveSheet()
-    data class ManualWorkout(val existing: WorkoutSession? = null) : ActiveSheet()
+    data class SessionPreview(
+        val title: String,
+        val category: String,
+        val presetId: String?,
+        val initialScale: Double,
+        val coachHeadline: String,
+        val coachReasons: List<String>
+    ) : ActiveSheet()
+    data class ManualWorkout(
+        val existing: WorkoutSession? = null,
+        val runOnly: Boolean = false,
+        val suggestedDurationMin: Int? = null,
+        val suggestedDistanceKm: Double? = null
+    ) : ActiveSheet()
+    data class WorkoutFeedback(val session: WorkoutSession) : ActiveSheet()
     data object SkipWorkout : ActiveSheet()
     data class ProfileManager(val editing: Profile? = null, val creatingNew: Boolean = false) : ActiveSheet()
     data object Settings : ActiveSheet()
@@ -273,12 +289,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val todayIntakeKcal = todayMeals.sumOf { it.kcal }
         val todayProteinG = todayMeals.mapNotNull { it.proteinG }.sum()
         val todayBurnKcal = workouts.filter { it.dateKey == today }.sumOf { it.kcal }
-        val (baseTarget, isManualTarget) = MealTextParser.computeDailyCalorieTarget(
+        val calorieStrategy = MealTextParser.computeCalorieStrategy(
             profile = profile,
             adaptiveTdee = tdee.adaptiveTdee,
             goal = snap.settings.coachGoal,
+            activeWeightKg = latestW.weightKg,
             defaultDeficitKcal = snap.settings.defaultDeficitKcal
         )
+        val baseTarget = calorieStrategy.targetKcal
+        val isManualTarget = calorieStrategy.isManual
         val proteinGoalG = MealTextParser.computeDailyProteinGoalG(profile, latestW.weightKg, snap.settings.coachGoal)
         val todayWaterMl = waterLogs.firstOrNull { it.dateKey == today }?.amountMl ?: 0
         val latestWaist = waistLogs.firstOrNull()
@@ -290,6 +309,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .filter { it.profileId == profile.id }
             .sortedByDescending { it.dateKey }
         val todaySkip = profileSkipLogs.firstOrNull { it.dateKey == today }
+        val weekIntakes = intakes.filter {
+            UnitFormatter.daysBetween(weekStart, it.dateKey) >= 0 && UnitFormatter.daysBetween(it.dateKey, today) >= 0
+        }
 
         val dailyGuide = RecommendationEngine.buildDailyGuide(
             profile = profile,
@@ -315,7 +337,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             todayWaterMl = todayWaterMl,
             waterGoalMl = profile.dailyWaterGoalMl,
             skipLogs = snap.settings.skipLogs,
-            notifEnabled = snap.settings.notifEnabled
+            notifEnabled = snap.settings.notifEnabled,
+            hasDumbbell = snap.settings.hasDumbbell,
+            hasJumpRope = snap.settings.hasJumpRope,
+            hasTummyTrimmer = snap.settings.hasTummyTrimmer,
+            weekIntakeLogs = weekIntakes
         )
 
         return DashboardMetrics(
@@ -348,6 +374,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             todayBurnKcal = todayBurnKcal,
             baseCalorieTargetKcal = baseTarget,
             calorieTargetIsManual = isManualTarget,
+            calorieStrategy = calorieStrategy,
             dailyProteinGoalG = proteinGoalG,
             todayWaterMl = todayWaterMl,
             latestWaist = latestWaist,
@@ -387,9 +414,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         age: Int,
         heightCm: Double,
         sex: Sex,
+        activityLevel: ActivityLevel,
         currentWeightKg: Double,
         goalWeightKg: Double,
         coachGoal: CoachGoal,
+        hasDumbbell: Boolean,
+        hasJumpRope: Boolean,
+        hasTummyTrimmer: Boolean,
         clearDemo: Boolean
     ) {
         val snap = _uiState.value.snapshot ?: return
@@ -405,8 +436,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             safeGoal
         }
-        val bmr = TdeeAdaptiveEngine.calculateBmrMifflin(safeCurrent, safeHeight, safeAge, sex)
-        val newBaseline = (bmr * 1.42).roundToInt().coerceIn(1200, 4500)
+        val newBaseline = TdeeAdaptiveEngine.calculateBaselineTdee(
+            safeCurrent, safeHeight, safeAge, sex, activityLevel
+        )
 
         viewModelScope.launch {
             if (clearDemo && snap.hasDemoData) {
@@ -417,6 +449,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 age = safeAge,
                 heightCm = safeHeight,
                 sex = sex,
+                activityLevel = activityLevel,
                 startWeightKg = safeCurrent,
                 shortGoalKg = shortGoal,
                 longGoalKg = safeGoal,
@@ -443,12 +476,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val nextSettings = snap.settings.copy(
                 onboardingCompleted = true,
                 coachGoal = coachGoal,
+                hasDumbbell = hasDumbbell,
+                hasJumpRope = hasJumpRope,
+                hasTummyTrimmer = hasTummyTrimmer,
                 simpleMode = true
             )
             repo.saveSettings(nextSettings)
             ReminderScheduler.syncAll(getApplication(), nextSettings)
             _uiState.update { it.copy(showGuideOverlay = false) }
-            emitToast("Selamat datang, $cleanName! Coach siap membimbingmu hari ini.")
+            emitToast("Selamat datang, $cleanName! Target kalori awal: ~$newBaseline kkal/hr.")
         }
     }
 
@@ -548,7 +584,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             RecommendationEngine.ActionType.START_PRESET -> {
                 val pId = action.presetId ?: return
                 val preset = ExerciseCatalog.findPreset(pId)
-                startPreset(preset, action.scale)
+                openPresetPreview(preset, action.scale)
             }
             RecommendationEngine.ActionType.OPEN_EXERCISE -> {
                 val exId = action.exerciseId ?: return
@@ -563,7 +599,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 emitToast("+250 ml air minum dicatat!")
             }
             RecommendationEngine.ActionType.LOG_WAIST -> openSheet(ActiveSheet.WaistEditor(m?.todayWaistLog))
-            RecommendationEngine.ActionType.LOG_RUN -> openSheet(ActiveSheet.ManualWorkout())
+            RecommendationEngine.ActionType.LOG_RUN -> {
+                val remKm = if (m != null) {
+                    (m.profile.weeklyDistanceGoalKm - m.weekDistanceKm).coerceIn(1.5, 6.0)
+                } else 3.0
+                val roundedKm = (remKm * 2.0).roundToInt() / 2.0
+                openSheet(
+                    ActiveSheet.ManualWorkout(
+                        runOnly = true,
+                        suggestedDurationMin = action.estimatedMinutes.takeIf { it > 0 } ?: 25,
+                        suggestedDistanceKm = roundedKm
+                    )
+                )
+            }
             RecommendationEngine.ActionType.SKIP_WORKOUT -> openSheet(ActiveSheet.SkipWorkout)
             RecommendationEngine.ActionType.FILTER_MUSCLE -> {
                 val mg = action.muscleGroup ?: return
@@ -923,6 +971,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         name: String,
         age: Int,
         sex: Sex,
+        activityLevel: ActivityLevel,
         heightCm: Double,
         startKg: Double,
         cp1Kg: Double,
@@ -939,6 +988,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val activeUnitD = _uiState.value.metrics?.profile?.distanceUnit ?: DistanceUnit.KM
         val profile = existing?.copy(
             name = cleanName, age = age.coerceIn(10, 110), sex = sex,
+            activityLevel = activityLevel,
             heightCm = heightCm.coerceIn(100.0, 240.0), startWeightKg = startKg,
             shortGoalKg = cp1Kg, longGoalKg = cp2Kg,
             baselineTdee = baselineTdee.coerceIn(1000, 6000),
@@ -946,6 +996,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ) ?: Profile(
             id = UnitFormatter.createId("prof"),
             name = cleanName, age = age.coerceIn(10, 110), sex = sex,
+            activityLevel = activityLevel,
             heightCm = heightCm.coerceIn(100.0, 240.0), startWeightKg = startKg,
             shortGoalKg = cp1Kg, longGoalKg = cp2Kg,
             baselineTdee = baselineTdee.coerceIn(1000, 6000),
@@ -1019,13 +1070,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resetBaselineTdee() {
         val m = _uiState.value.metrics ?: return
-        val bmr = TdeeAdaptiveEngine.calculateBmrMifflin(
-            m.latestWeight.weightKg, m.profile.heightCm, m.profile.age, m.profile.sex
+        val newBase = TdeeAdaptiveEngine.calculateBaselineTdee(
+            m.latestWeight.weightKg,
+            m.profile.heightCm,
+            m.profile.age,
+            m.profile.sex,
+            m.profile.activityLevel
         )
-        val newBase = (bmr * 1.42).roundToInt()
         viewModelScope.launch {
             repo.upsertProfile(m.profile.copy(baselineTdee = newBase))
-            emitToast("Baseline TDEE di-reset ke $newBase kkal.")
+            emitToast("Baseline TDEE di-reset ke $newBase kkal (${m.profile.activityLevel.labelId}).")
         }
     }
 
@@ -1051,8 +1105,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // === Guided Session Player ===
+    fun openPresetPreview(preset: RoutinePreset, scale: Double = 1.0) {
+        val guide = _uiState.value.metrics?.dailyGuide
+        val isCoachPick = guide?.primaryAction?.presetId == preset.id
+        openSheet(
+            ActiveSheet.SessionPreview(
+                title = preset.name,
+                category = preset.category.name.lowercase(),
+                presetId = preset.id,
+                initialScale = scale,
+                coachHeadline = if (isCoachPick) guide?.headline.orEmpty() else preset.description,
+                coachReasons = if (isCoachPick && guide != null && guide.reasons.isNotEmpty()) {
+                    guide.reasons
+                } else {
+                    listOf(
+                        preset.description,
+                        "Gerakan otomatis disesuaikan dengan alat yang kamu miliki, dan bisa diubah sebelum mulai."
+                    )
+                }
+            )
+        )
+    }
+
+    fun startCustomSession(
+        title: String,
+        category: String,
+        presetId: String?,
+        steps: List<SessionTimelineStep>
+    ) {
+        if (steps.isEmpty()) return
+        openSheet(null)
+        startSession(title, category, steps, presetId)
+    }
+
     fun startPreset(preset: RoutinePreset, scale: Double = 1.0) {
-        val steps = ExerciseCatalog.buildSessionSteps(preset, scale)
+        val s = _uiState.value.snapshot?.settings
+        val steps = ExerciseCatalog.buildAdaptedSessionSteps(
+            preset = preset,
+            scale = scale,
+            hasDumbbell = s?.hasDumbbell ?: false,
+            hasJumpRope = s?.hasJumpRope ?: false,
+            hasTummyTrimmer = s?.hasTummyTrimmer ?: false
+        )
         startSession(preset.name, preset.category.name.lowercase(), steps, preset.id)
     }
 
@@ -1205,7 +1299,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
         viewModelScope.launch {
             repo.upsertWorkout(session)
-            emitToast("Sesi selesai! +${session.kcal} kkal tersimpan.") { repo.deleteWorkout(session.id) }
+            openSheet(ActiveSheet.WorkoutFeedback(session))
+        }
+    }
+
+    fun saveWorkoutFeedback(session: WorkoutSession, rpe: Int, note: String) {
+        val safeRpe = rpe.coerceIn(1, 10)
+        val cleanNote = note.trim().ifBlank { session.notes }
+        val updated = session.copy(rpe = safeRpe, notes = cleanNote)
+        viewModelScope.launch {
+            repo.upsertWorkout(updated)
+            openSheet(null)
+            emitToast("Sesi tersimpan (${updated.kcal} kkal • RPE $safeRpe/10).") {
+                repo.deleteWorkout(updated.id)
+            }
         }
     }
 

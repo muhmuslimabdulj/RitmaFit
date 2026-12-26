@@ -207,7 +207,98 @@ fun MealEditorSheetContent(
         }
     }
 
-    // Menu Favorit buatan pengguna sendiri (1 ketuk langsung isi)
+    // 1. Tempel Ringkasan Kalori (paling praktis untuk hasil hitung foto / teks)
+    if (existing == null) {
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            EyebrowText("Tempel Ringkasan Kalori")
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(RfColors.PurpleSoft)
+                    .clickable {
+                        val clip = clipboard.getText()?.text.orEmpty()
+                        if (clip.isNotBlank()) {
+                            pasteText = clip
+                            val res = MealTextParser.parse(clip)
+                            parsedPreview = res
+                            if (res.size == 1) {
+                                label = res.first().label.ifBlank { label }
+                                kcalText = res.first().kcal.toString()
+                                res.first().proteinG?.let { proteinText = it.roundToInt().toString() }
+                            }
+                        }
+                    }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Icon(Icons.Rounded.ContentPaste, null, tint = Color(0xFFC4B5FD), modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Tempel", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFC4B5FD))
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        OutlinedTextField(
+            value = pasteText,
+            onValueChange = {
+                pasteText = it
+                val res = MealTextParser.parse(it)
+                parsedPreview = res
+                if (res.size == 1) {
+                    if (res.first().label.isNotBlank()) label = res.first().label
+                    kcalText = res.first().kcal.toString()
+                    res.first().proteinG?.let { p -> proteinText = p.roundToInt().toString() }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Tempel hasil hitung kalori (mis. Nasi 200 kkal, Ayam 250 kkal)", color = RfColors.TextMuted, fontSize = 12.sp) },
+            maxLines = 4,
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = RfColors.Purple,
+                unfocusedBorderColor = RfColors.BorderSubtle,
+                focusedContainerColor = Color(0xFF0E1017),
+                unfocusedContainerColor = Color(0xFF0E1017),
+                focusedTextColor = RfColors.TextPrimary,
+                unfocusedTextColor = RfColors.TextPrimary
+            )
+        )
+        if (parsedPreview.size >= 2) {
+            Spacer(Modifier.height(8.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0x147C5CFF))
+                    .border(1.dp, Color(0x3D7C5CFF), RoundedCornerShape(12.dp))
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    "Terdeteksi ${parsedPreview.size} item • Total ${parsedPreview.sumOf { it.kcal }} kkal",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFFC4B5FD)
+                )
+                parsedPreview.forEach { item ->
+                    val pTxt = item.proteinG?.let { " • ${it.roundToInt()}g P" }.orEmpty()
+                    Text(
+                        "• ${item.label.ifBlank { "Menu" }} — ${item.kcal} kkal$pTxt",
+                        fontSize = 12.sp,
+                        color = RfColors.TextPrimary
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                PrimaryOrangeButton(
+                    text = "Simpan Semua (${parsedPreview.size} Item)",
+                    onClick = { onSaveBatch(parsedPreview, mealType, dateKey) }
+                )
+            }
+        }
+    }
+
+    // 2. Template Favorit buatan pengguna sendiri (hanya tampil jika user pernah menyimpan)
     if (existing == null && favoriteMeals.isNotEmpty()) {
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -263,55 +354,14 @@ fun MealEditorSheetContent(
         }
     }
 
-    // Pilihan cepat menu harian Indonesia (opsional, 1 ketuk lalu bebas diubah)
-    if (existing == null) {
-        Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            EyebrowText("Menu Cepat Harian (Opsional)")
-            Text("Ketuk untuk isi otomatis", fontSize = 10.5.sp, color = RfColors.TextMuted)
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            MealTextParser.QUICK_MEALS_ID.forEach { item ->
-                Column(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(Color(0x0DFFFFFF))
-                        .border(1.dp, RfColors.BorderSubtle, RoundedCornerShape(13.dp))
-                        .clickable {
-                            label = item.label
-                            kcalText = item.kcal.toString()
-                            proteinText = item.proteinG.roundToInt().toString()
-                        }
-                        .padding(horizontal = 11.dp, vertical = 8.dp)
-                ) {
-                    Text(item.label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = RfColors.TextPrimary)
-                    Text(
-                        "${item.kcal} kkal • ${item.proteinG.roundToInt()}g P",
-                        fontSize = 10.5.sp,
-                        color = RfColors.TextMuted
-                    )
-                }
-            }
-        }
-    }
-
+    // 3. Input Bebas (cukup isi angka kalori saja sudah bisa disimpan)
     Spacer(Modifier.height(12.dp))
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        EyebrowText("Input Bebas")
+        EyebrowText("Input Cepat Kalori")
         Text("Cukup isi kalori saja boleh!", fontSize = 10.5.sp, color = RfColors.Good)
     }
     Spacer(Modifier.height(5.dp))
@@ -361,14 +411,14 @@ fun MealEditorSheetContent(
     }
     Spacer(Modifier.height(8.dp))
     Column(Modifier.fillMaxWidth()) {
-        Text("Nama makanan (opsional)", fontSize = 12.sp, color = RfColors.TextSecondary)
+        Text("Nama / catatan makan (opsional)", fontSize = 12.sp, color = RfColors.TextSecondary)
         Spacer(Modifier.height(4.dp))
         OutlinedTextField(
             value = label,
             onValueChange = { label = it },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            placeholder = { Text("Boleh dikosongkan jika hanya catat kalori", color = RfColors.TextMuted, fontSize = 12.5.sp) },
+            placeholder = { Text("Boleh dikosongkan jika hanya lapor kalori", color = RfColors.TextMuted, fontSize = 12.5.sp) },
             shape = RoundedCornerShape(12.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = RfColors.Orange,
@@ -402,7 +452,7 @@ fun MealEditorSheetContent(
             )
             Spacer(Modifier.width(7.dp))
             Text(
-                if (saveAsFavorite) "✓ Akan disimpan juga ke Template Favoritku" else "Simpan juga ke Template Favoritku",
+                if (saveAsFavorite) "✓ Akan disimpan ke Template Favoritku" else "Simpan jadi Template Favoritku (opsional)",
                 fontSize = 12.sp,
                 fontWeight = if (saveAsFavorite) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (saveAsFavorite) Color(0xFFC4B5FD) else RfColors.TextSecondary
@@ -416,97 +466,6 @@ fun MealEditorSheetContent(
         todayKey = metrics.todayKey,
         onDateChange = { dateKey = it }
     )
-
-    // Opsi tempel ringkasan kalori (mis. hasil hitung dari chat/aplikasi lain)
-    if (existing == null) {
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            EyebrowText("Atau Tempel Ringkasan Kalori")
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(RfColors.PurpleSoft)
-                    .clickable {
-                        val clip = clipboard.getText()?.text.orEmpty()
-                        if (clip.isNotBlank()) {
-                            pasteText = clip
-                            val res = MealTextParser.parse(clip)
-                            parsedPreview = res
-                            if (res.size == 1) {
-                                label = res.first().label.ifBlank { label }
-                                kcalText = res.first().kcal.toString()
-                                res.first().proteinG?.let { proteinText = it.roundToInt().toString() }
-                            }
-                        }
-                    }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                Icon(Icons.Rounded.ContentPaste, null, tint = Color(0xFFC4B5FD), modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Tempel", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFC4B5FD))
-            }
-        }
-        Spacer(Modifier.height(5.dp))
-        OutlinedTextField(
-            value = pasteText,
-            onValueChange = {
-                pasteText = it
-                val res = MealTextParser.parse(it)
-                parsedPreview = res
-                if (res.size == 1) {
-                    if (res.first().label.isNotBlank()) label = res.first().label
-                    kcalText = res.first().kcal.toString()
-                    res.first().proteinG?.let { p -> proteinText = p.roundToInt().toString() }
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Tempel daftar seperti: Nasi 200 kkal, Telur 95 kkal", color = RfColors.TextMuted, fontSize = 12.sp) },
-            maxLines = 3,
-            shape = RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = RfColors.Purple,
-                unfocusedBorderColor = RfColors.BorderSubtle,
-                focusedContainerColor = Color(0xFF0E1017),
-                unfocusedContainerColor = Color(0xFF0E1017),
-                focusedTextColor = RfColors.TextPrimary,
-                unfocusedTextColor = RfColors.TextPrimary
-            )
-        )
-        if (parsedPreview.size >= 2) {
-            Spacer(Modifier.height(8.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0x147C5CFF))
-                    .border(1.dp, Color(0x3D7C5CFF), RoundedCornerShape(12.dp))
-                    .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    "Terdeteksi ${parsedPreview.size} item • Total ${parsedPreview.sumOf { it.kcal }} kkal",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFC4B5FD)
-                )
-                parsedPreview.forEach { item ->
-                    val pTxt = item.proteinG?.let { " • ${it.roundToInt()}g P" }.orEmpty()
-                    Text(
-                        "• ${item.label.ifBlank { "Menu" }} — ${item.kcal} kkal$pTxt",
-                        fontSize = 12.sp,
-                        color = RfColors.TextPrimary
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                PrimaryOrangeButton(
-                    text = "Simpan Semua (${parsedPreview.size} Item)",
-                    onClick = { onSaveBatch(parsedPreview, mealType, dateKey) }
-                )
-            }
-        }
-    }
 
     Spacer(Modifier.height(14.dp))
     if (existing != null) {
