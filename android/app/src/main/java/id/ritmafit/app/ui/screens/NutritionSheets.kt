@@ -164,19 +164,84 @@ fun MealEditorSheetContent(
     val initialMealType = existing?.mealType
         ?: defaultMealType
         ?: MealTextParser.suggestMealTypeByHour(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
+    val initialDateKey = existing?.dateKey ?: metrics.todayKey
+    val initialAutoLog = remember(existing?.id) {
+        existing ?: metrics.intakeLogs
+            .filter { it.dateKey == initialDateKey && it.mealType == initialMealType }
+            .sortedBy { it.timestampIso }
+            .lastOrNull()
+    }
 
     var mealType by remember(existing?.id) { mutableStateOf(initialMealType) }
-    var label by remember(existing?.id) { mutableStateOf(existing?.label.orEmpty()) }
-    var kcalText by remember(existing?.id) { mutableStateOf(existing?.kcal?.toString().orEmpty()) }
-    var proteinText by remember(existing?.id) { mutableStateOf(existing?.proteinG?.let { String.format(Locale.US, "%.0f", it) }.orEmpty()) }
-    var dateKey by remember(existing?.id) { mutableStateOf(existing?.dateKey ?: metrics.todayKey) }
+    var dateKey by remember(existing?.id) { mutableStateOf(initialDateKey) }
+    var activeLog by remember(existing?.id) { mutableStateOf(initialAutoLog) }
+    var label by remember(existing?.id) { mutableStateOf(initialAutoLog?.label.orEmpty()) }
+    var kcalText by remember(existing?.id) { mutableStateOf(initialAutoLog?.kcal?.toString().orEmpty()) }
+    var proteinText by remember(existing?.id) {
+        mutableStateOf(initialAutoLog?.proteinG?.let { String.format(Locale.US, "%.0f", it) }.orEmpty())
+    }
     var pasteText by remember(existing?.id) { mutableStateOf("") }
     var parsedPreview by remember(existing?.id) { mutableStateOf<List<MealTextParser.ParsedMealItem>>(emptyList()) }
     var saveAsFavorite by remember(existing?.id) { mutableStateOf(false) }
 
-    Text(if (existing != null) "Edit Catatan Makan" else "Catat Kalori Makan", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+    val filledTypesForDate = remember(metrics.intakeLogs, dateKey) {
+        metrics.intakeLogs.asSequence()
+            .filter { it.dateKey == dateKey }
+            .map { it.mealType }
+            .toSet()
+    }
+    val slotLogs = remember(metrics.intakeLogs, dateKey, mealType) {
+        metrics.intakeLogs
+            .filter { it.dateKey == dateKey && it.mealType == mealType }
+            .sortedBy { it.timestampIso }
+    }
+    val yesterdayKey = remember(metrics.todayKey) { UnitFormatter.addDays(metrics.todayKey, -1) }
+    val dateLabelShort = when (dateKey) {
+        metrics.todayKey -> "Hari Ini"
+        yesterdayKey -> "Kemarin"
+        else -> UnitFormatter.formatShortDateId(dateKey)
+    }
+
+    fun applyLogToForm(target: IntakeLog?) {
+        activeLog = target
+        pasteText = ""
+        parsedPreview = emptyList()
+        saveAsFavorite = false
+        if (target != null) {
+            label = target.label
+            kcalText = target.kcal.toString()
+            proteinText = target.proteinG?.let { String.format(Locale.US, "%.0f", it) }.orEmpty()
+        } else {
+            label = ""
+            kcalText = ""
+            proteinText = ""
+        }
+    }
+
+    fun switchSlot(nextDate: String, nextType: MealType) {
+        dateKey = nextDate
+        mealType = nextType
+        if (existing != null && activeLog?.id == existing.id) {
+            // Pengguna sedang mengedit log tertentu secara eksplisit (boleh memindah tanggal/waktu makan tanpa menghapus ketikan)
+            return
+        }
+        val latestInSlot = metrics.intakeLogs
+            .filter { it.dateKey == nextDate && it.mealType == nextType }
+            .sortedBy { it.timestampIso }
+            .lastOrNull()
+        applyLogToForm(latestInSlot)
+    }
+
+    val editing = activeLog
+
+    Text(
+        text = if (editing != null) "Edit Catatan ${mealType.labelId}" else "Catat Kalori Makan",
+        fontSize = 18.sp,
+        fontWeight = FontWeight.SemiBold
+    )
     Spacer(Modifier.height(10.dp))
 
+    // Pemilih Waktu Makan (dengan titik hijau bila sudah terisi pada tanggal terpilih)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(
             MealType.BREAKFAST to "Sarapan",
@@ -185,17 +250,37 @@ fun MealEditorSheetContent(
             MealType.SNACK to "Camilan"
         ).forEach { (mt, shortLabel) ->
             val selected = mealType == mt
-            Box(
-                contentAlignment = Alignment.Center,
+            val hasData = filledTypesForDate.contains(mt)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
                 modifier = Modifier
                     .weight(1f)
-                    .defaultMinSize(minHeight = 40.dp)
+                    .minimumInteractiveComponentSize()
+                    .defaultMinSize(minHeight = 42.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(if (selected) RfColors.PurpleSoft else Color(0x0DFFFFFF))
-                    .border(1.dp, if (selected) Color(0x887C5CFF) else RfColors.BorderSubtle, RoundedCornerShape(999.dp))
-                    .clickable { mealType = mt }
+                    .border(
+                        1.dp,
+                        when {
+                            selected -> Color(0x887C5CFF)
+                            hasData -> RfColors.Good.copy(alpha = 0.45f)
+                            else -> RfColors.BorderSubtle
+                        },
+                        RoundedCornerShape(999.dp)
+                    )
+                    .clickable { switchSlot(dateKey, mt) }
                     .padding(horizontal = 4.dp, vertical = 7.dp)
             ) {
+                if (hasData) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(RfColors.Good)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
                 Text(
                     text = shortLabel,
                     fontSize = 12.sp,
@@ -207,8 +292,120 @@ fun MealEditorSheetContent(
         }
     }
 
-    // 1. Tempel Ringkasan Kalori (paling praktis untuk hasil hitung foto / teks)
-    if (existing == null) {
+    Spacer(Modifier.height(10.dp))
+    DateQuickPickerRow(
+        dateKey = dateKey,
+        todayKey = metrics.todayKey,
+        onDateChange = { switchSlot(it, mealType) }
+    )
+
+    // Riwayat yang sudah terisi pada slot (Tanggal + Waktu Makan) terpilih
+    if (slotLogs.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        val slotTotalKcal = slotLogs.sumOf { it.kcal }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0x1434D399))
+                .border(1.dp, Color(0x3D34D399), RoundedCornerShape(14.dp))
+                .padding(11.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Sudah diisi • ${mealType.labelId} ($dateLabelShort)",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = RfColors.Good
+                    )
+                    Text(
+                        text = "${slotLogs.size} catatan • Total $slotTotalKcal kkal",
+                        fontSize = 11.sp,
+                        color = RfColors.TextSecondary
+                    )
+                }
+                val isAddingNew = editing == null
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (isAddingNew) RfColors.OrangeSoft else Color(0x18FFFFFF))
+                        .border(
+                            1.dp,
+                            if (isAddingNew) Color(0x88FF6A1A) else RfColors.BorderSubtle,
+                            RoundedCornerShape(999.dp)
+                        )
+                        .clickable {
+                            if (isAddingNew) {
+                                applyLogToForm(slotLogs.lastOrNull())
+                            } else {
+                                applyLogToForm(null)
+                            }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = if (isAddingNew) "Lihat Riwayat" else "+ Tambah Menu",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isAddingNew) RfColors.OrangeBright else RfColors.TextPrimary
+                    )
+                }
+            }
+
+            slotLogs.forEach { item ->
+                val isSelected = editing?.id == item.id
+                val itemTitle = item.label.ifBlank { item.mealType.labelId }
+                val proteinTxt = item.proteinG?.let { " • ${it.roundToInt()}g protein" }.orEmpty()
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 44.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(if (isSelected) Color(0x22FF6A1A) else Color(0x440B0D14))
+                        .border(
+                            1.dp,
+                            if (isSelected) Color(0x88FF6A1A) else Color(0x1EFFFFFF),
+                            RoundedCornerShape(11.dp)
+                        )
+                        .clickable { applyLogToForm(item) }
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = itemTitle,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = RfColors.TextPrimary,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "${item.kcal} kkal$proteinTxt",
+                            fontSize = 11.sp,
+                            color = if (isSelected) RfColors.OrangeBright else RfColors.TextSecondary
+                        )
+                    }
+                    Text(
+                        text = if (isSelected) "Sedang diedit" else "Ketuk edit",
+                        fontSize = 11.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) RfColors.OrangeBright else RfColors.TextMuted
+                    )
+                }
+            }
+        }
+    }
+
+    // 1. Tempel Ringkasan Kalori (paling praktis untuk input baru / tambah menu)
+    if (editing == null) {
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             EyebrowText("Tempel Ringkasan Kalori")
@@ -298,8 +495,8 @@ fun MealEditorSheetContent(
         }
     }
 
-    // 2. Template Favorit buatan pengguna sendiri (hanya tampil jika user pernah menyimpan)
-    if (existing == null && favoriteMeals.isNotEmpty()) {
+    // 2. Template Favorit buatan pengguna sendiri (hanya tampil saat menambah catatan baru)
+    if (editing == null && favoriteMeals.isNotEmpty()) {
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Star, null, tint = RfColors.OrangeBright, modifier = Modifier.size(14.dp))
@@ -354,15 +551,19 @@ fun MealEditorSheetContent(
         }
     }
 
-    // 3. Input Bebas (cukup isi angka kalori saja sudah bisa disimpan)
+    // 3. Input Bebas (otomatis terisi riwayat bila slot sudah pernah dicatat)
     Spacer(Modifier.height(12.dp))
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        EyebrowText("Input Cepat Kalori")
-        Text("Cukup isi kalori saja boleh!", fontSize = 10.5.sp, color = RfColors.Good)
+        EyebrowText(if (editing != null) "Ubah Isian Tercatat" else "Input Cepat Kalori")
+        Text(
+            text = if (editing != null) "Terisi dari riwayat" else "Cukup isi kalori saja boleh!",
+            fontSize = 10.5.sp,
+            color = if (editing != null) RfColors.OrangeBright else RfColors.Good
+        )
     }
     Spacer(Modifier.height(5.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -431,7 +632,7 @@ fun MealEditorSheetContent(
         )
     }
 
-    if (existing == null && label.isNotBlank() && (kcalText.trim().toIntOrNull() ?: 0) > 0) {
+    if (editing == null && label.isNotBlank() && (kcalText.trim().toIntOrNull() ?: 0) > 0) {
         Spacer(Modifier.height(8.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -460,23 +661,21 @@ fun MealEditorSheetContent(
         }
     }
 
-    Spacer(Modifier.height(10.dp))
-    DateQuickPickerRow(
-        dateKey = dateKey,
-        todayKey = metrics.todayKey,
-        onDateChange = { dateKey = it }
-    )
-
     Spacer(Modifier.height(14.dp))
-    if (existing != null) {
+    if (editing != null) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            SecondaryDarkButton("Hapus", onClick = { onDelete(existing) }, modifier = Modifier.weight(0.5f), isDanger = true)
+            SecondaryDarkButton(
+                text = "Hapus",
+                onClick = { onDelete(editing) },
+                modifier = Modifier.weight(0.48f),
+                isDanger = true
+            )
             PrimaryOrangeButton(
-                text = "Simpan",
+                text = "Simpan Perubahan",
                 onClick = {
                     val kcal = kcalText.trim().toIntOrNull() ?: 0
                     val p = UnitFormatter.parseDoubleSafe(proteinText).takeIf { it.isFinite() && it > 0 }
-                    onSaveSingle(existing, mealType, label, kcal, p, dateKey)
+                    onSaveSingle(editing, mealType, label, kcal, p, dateKey)
                 },
                 modifier = Modifier.weight(1f)
             )
