@@ -102,17 +102,16 @@ RitmaFit tidak menggunakan angka atau klaim berlebihan—setiap mode menyesuaika
 .
 ├── .github/workflows/android.yml   # CI/CD otomatis: unit test, build APK, Artifact & Release latest
 ├── app/                            # Modul Gradle utama (build root & konsistensi signing APK)
-├── android/                        # Sumber proyek Android Studio lengkap
-│   └── app/src/
-│       ├── main/java/id/ritmafit/app/
-│       │   ├── audio/              # Audio cue offline (ToneCuePlayer)
-│       │   ├── data/               # Room DB, DAO, Repository, katalog gerakan & preset
-│       │   ├── engine/             # 9 engine kalkulasi murni (JVM-testable)
-│       │   ├── model/              # Model domain @Serializable
-│       │   ├── notifications/      # Pengingat pintar lokal (AlarmManager & BootReceiver)
-│       │   └── ui/                 # Theme M3, Charts, BodyMap, CoachCard, 3 layar utama & sheets
-│       └── test/java/id/ritmafit/app/  # 6 suite JVM unit test (21 test case)
-└── web/                            # Arsip prototipe PWA sebelumnya (referensi)
+└── android/                        # Sumber proyek Android Studio lengkap
+    └── app/src/
+        ├── main/java/id/ritmafit/app/
+        │   ├── audio/              # Audio cue offline (ToneCuePlayer)
+        │   ├── data/               # Room DB, DAO, Repository, katalog gerakan & preset
+        │   ├── engine/             # 9 engine kalkulasi murni (JVM-testable)
+        │   ├── model/              # Model domain @Serializable
+        │   ├── notifications/      # Pengingat pintar lokal (AlarmManager & BootReceiver)
+        │   └── ui/                 # Theme M3, Charts, BodyMap, CoachCard, 3 layar utama & sheets
+        └── test/java/id/ritmafit/app/  # 6 suite JVM unit test (21 test case)
 ```
 
 ---
