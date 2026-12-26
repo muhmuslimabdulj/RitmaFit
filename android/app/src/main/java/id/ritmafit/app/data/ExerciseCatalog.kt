@@ -582,7 +582,7 @@ object ExerciseCatalog {
         RoutinePreset(
             id = "preset-dumbbell-full",
             name = "Dumbbell Full Body",
-            shortName = "Dumbbell",
+            shortName = "Latihan Dumbbell",
             badge = "Beban",
             description = "Sirkuit dumbbell seimbang untuk dada, punggung, bahu, lengan, paha, dan glute.",
             category = ExerciseCategory.KEKUATAN,
@@ -752,6 +752,48 @@ object ExerciseCatalog {
             val sameCat = if (cand.category == ex.category) 2 else 0
             overlap + sameCat
         } ?: byId["bodyweight-squat"] ?: exercises.first()
+    }
+
+    /** Judul rutinitas yang jujur mengikuti peralatan yang dimiliki pengguna. */
+    fun adaptedPresetTitle(
+        preset: RoutinePreset,
+        hasDumbbell: Boolean,
+        hasJumpRope: Boolean,
+        hasTummyTrimmer: Boolean
+    ): String = when (preset.id) {
+        "preset-dumbbell-full" -> if (hasDumbbell) preset.name else "Kekuatan Full Body (Tanpa Alat)"
+        "preset-jump-rope" -> if (hasJumpRope) preset.name else "Kardio Interval (Tanpa Alat)"
+        "preset-core-trimer" -> if (hasTummyTrimmer) preset.name else "Latihan Core & Postur"
+        else -> preset.name
+    }
+
+    /** Nama ringkas rutinitas untuk headline & tombol Coach agar selalu natural & sesuai alat. */
+    fun adaptedPresetShortName(
+        preset: RoutinePreset,
+        hasDumbbell: Boolean,
+        hasJumpRope: Boolean,
+        hasTummyTrimmer: Boolean
+    ): String = when (preset.id) {
+        "preset-dumbbell-full" -> if (hasDumbbell) "Latihan Dumbbell" else "Kekuatan Tanpa Alat"
+        "preset-jump-rope" -> if (hasJumpRope) "Skipping" else "Kardio Interval"
+        "preset-core-trimer" -> if (hasTummyTrimmer) "Core & Trimmer" else "Core & Postur"
+        else -> preset.shortName
+    }
+
+    /** Deskripsi rutinitas yang menyesuaikan peralatan aktif. */
+    fun adaptedPresetDescription(
+        preset: RoutinePreset,
+        hasDumbbell: Boolean,
+        hasJumpRope: Boolean,
+        hasTummyTrimmer: Boolean
+    ): String = when (preset.id) {
+        "preset-dumbbell-full" -> if (hasDumbbell) preset.description else
+            "Sirkuit kekuatan tanpa alat untuk dada, punggung, bahu, kaki, dan inti tubuh."
+        "preset-jump-rope" -> if (hasJumpRope) preset.description else
+            "Interval kardio tanpa alat (high knees, jumping jacks, shadow boxing) untuk stamina & bakar kalori."
+        "preset-core-trimer" -> if (hasTummyTrimmer) preset.description else
+            "Plank, dead bug, glute bridge, dan superman hold tanpa alat untuk perut & postur kokoh."
+        else -> preset.description
     }
 
     /**

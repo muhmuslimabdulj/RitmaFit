@@ -332,6 +332,9 @@ object RecommendationEngine {
             rawId == "preset-jump-rope" && !hasJumpRope -> "preset-quick-10"
             else -> rawId
         }
+
+        fun adaptedShort(preset: RoutinePreset): String =
+            ExerciseCatalog.adaptedPresetShortName(preset, hasDumbbell, hasJumpRope, hasTummyTrimmer)
         val todayWeightLog = weightLogs.filter { it.dateKey == todayKey }.maxByOrNull { it.timestampIso }
         val hasWeighedToday = todayWeightLog != null
         val todayWorkouts = workouts.filter { it.dateKey == todayKey }
@@ -742,9 +745,10 @@ object RecommendationEngine {
                     }
                     reason == SkipReason.PLANNED_REST -> {
                         val schedPreset = ExerciseCatalog.findPreset(scheduledPresetId)
-                        headline = "Tenaga baru setelah istirahat: ${schedPreset.shortName}"
+                        val schedLabel = adaptedShort(schedPreset)
+                        headline = "Tenaga baru setelah istirahat: $schedLabel"
                         summary = "Kemarin kamu mengambil hari istirahat terjadwal. Hari ini tubuhmu lebih segar untuk menjalani sesi sesuai jadwal!"
-                        primaryAction = makePresetAction("Lihat & Mulai ${schedPreset.shortName}", schedPreset.id, 1.0)
+                        primaryAction = makePresetAction("Lihat & Mulai $schedLabel", schedPreset.id, 1.0)
                         recExercises = pickMuscles(topWeakGroups.ifEmpty { listOf(MuscleGroup.CORE, MuscleGroup.PAHA) }, preferLowImpact = false)
                         tomorrowPreview = "Setelah sesi hari ini, besok Coach akan rotasi fokus ke kelompok otot yang belum terlatih."
                     }
@@ -770,7 +774,7 @@ object RecommendationEngine {
                 mode = CoachMode.QUICK_TIME
                 val bestQuickId = if (topWeakGroups.any { it == MuscleGroup.CORE }) "preset-core-trimer" else "preset-quick-10"
                 val quickScale = 0.75
-                val presetName = ExerciseCatalog.findPreset(bestQuickId).shortName
+                val presetName = adaptedShort(ExerciseCatalog.findPreset(bestQuickId))
                 headline = "Sesi padat ≤10 menit: $presetName"
                 summary = "Waktumu terbatas hari ini. Ambil versi Ringkas supaya konsistensi tetap jalan tanpa merasa terbebani."
                 primaryAction = makePresetAction("Lihat & Mulai $presetName Ringkas", bestQuickId, quickScale)
@@ -809,10 +813,11 @@ object RecommendationEngine {
                     else -> "preset-core-trimer"
                 }
                 val pickPreset = ExerciseCatalog.findPreset(pickId)
+                val pickLabel = adaptedShort(pickPreset)
                 val pickScale = if (acwr.status == "low") 1.25 else 1.0
-                headline = "Dorong progres: ${pickPreset.shortName}"
+                headline = "Dorong progres: $pickLabel"
                 summary = "Tren berat 2 minggu terakhir cenderung mendatar. Tambahkan 1 dorongan interval terukur hari ini untuk menggerakkan tren kembali."
-                primaryAction = makePresetAction("Lihat & Mulai ${pickPreset.shortName}", pickId, pickScale)
+                primaryAction = makePresetAction("Lihat & Mulai $pickLabel", pickId, pickScale)
                 recExercises = pickMuscles(
                     targetMuscles = if (legsFresh) listOf(MuscleGroup.BETIS, MuscleGroup.PAHA, MuscleGroup.CORE) else listOf(MuscleGroup.CORE, MuscleGroup.DADA, MuscleGroup.PUNGGUNG),
                     preferLowImpact = false
@@ -826,28 +831,28 @@ object RecommendationEngine {
             // Prioritas 6: Ketidakseimbangan beban otot atau fokus Kekuatan
             (hasMuscleImbalance || coachGoal == CoachGoal.STRENGTH) && topWeakGroups.isNotEmpty() -> {
                 mode = CoachMode.MUSCLE_BALANCE
-                val bestPreset = ExerciseCatalog.presets
-                    .filter { it.id != "preset-mobility-10" }
+                val eligiblePresets = ExerciseCatalog.presets.filter { p ->
+                    p.id != "preset-mobility-10" &&
+                        (p.id != "preset-dumbbell-full" || hasDumbbell) &&
+                        (p.id != "preset-jump-rope" || hasJumpRope)
+                }
+                val bestPreset = eligiblePresets
                     .maxByOrNull { p ->
                         val baseScore = presetScoreForWeakMuscles(p, topWeakGroups.toSet())
                         val repeatPenalty = if (p.id == yesterdayPresetId) 2 else 0
                         val goalBonus = if (coachGoal == CoachGoal.STRENGTH && p.category == ExerciseCategory.KEKUATAN) 3 else 0
-                        val equipPenalty = when {
-                            p.id == "preset-dumbbell-full" && !hasDumbbell -> 10
-                            p.id == "preset-jump-rope" && !hasJumpRope -> 7
-                            else -> 0
-                        }
-                        baseScore + goalBonus - repeatPenalty - equipPenalty
+                        baseScore + goalBonus - repeatPenalty
                     } ?: ExerciseCatalog.findPreset("preset-rainy-day")
+                val bestLabel = adaptedShort(bestPreset)
                 val weakLabels = topWeakGroups.take(2).joinToString(" & ") { it.labelId }
-                headline = "Seimbangkan otot: ${bestPreset.shortName}"
+                headline = "Seimbangkan otot: $bestLabel"
                 summary = "Otot $weakLabels masih jarang dilatih dalam 7 hari terakhir. Sesi ini membantu progres tubuhmu lebih merata."
-                primaryAction = makePresetAction("Lihat & Mulai ${bestPreset.shortName}", bestPreset.id, 1.0)
+                primaryAction = makePresetAction("Lihat & Mulai $bestLabel", bestPreset.id, 1.0)
                 recExercises = pickMuscles(topWeakGroups, preferLowImpact = false)
                 reasons.add("Otot terendah 7 hari: ${topWeakGroups.joinToString(", ") { "${it.labelId} ${muscleLoad.regions[it]?.pct ?: 0}%" }}.")
                 if (strongestMuscle != null) reasons.add("Otot paling sering dilatih: ${strongestMuscle.group.labelId} (${strongestMuscle.pct}%).")
                 if (coachGoal == CoachGoal.STRENGTH) reasons.add("Diutamakan kategori kekuatan sesuai tujuan \"Kekuatan\".")
-                if (!hasDumbbell) reasons.add("Disesuaikan untuk latihan tanpa dumbbell (bisa ubah alat sebelum mulai).")
+                if (!hasDumbbell) reasons.add("Dipilih sesi tanpa alat karena Dumbbell tidak diaktifkan (bisa ubah alat kapan saja).")
                 tomorrowPreview = "Setelah melatih $weakLabels hari ini, besok otot tersebut istirahat dan kita fokus kardio atau bagian tubuh lain."
                 next7DaysTip = "Latih bergantian tubuh atas–core dan kaki supaya progres kekuatan merata dan minim pegal."
             }
@@ -901,9 +906,10 @@ object RecommendationEngine {
             acwr.status == "low" || missingSessions >= 2 -> {
                 mode = CoachMode.BUILD_HABIT
                 val preset = ExerciseCatalog.findPreset(scheduledPresetId)
-                headline = "Bangun kebiasaan: ${preset.shortName}"
+                val presetLabel = adaptedShort(preset)
+                headline = "Bangun kebiasaan: $presetLabel"
                 summary = "Aktivitas minggu ini masih santai. Yuk selesaikan satu sesi hari ini agar kebiasaan tetap terjaga."
-                primaryAction = makePresetAction("Lihat & Mulai ${preset.shortName}", preset.id, 1.0)
+                primaryAction = makePresetAction("Lihat & Mulai $presetLabel", preset.id, 1.0)
                 recExercises = pickMuscles(
                     topWeakGroups.ifEmpty { listOf(MuscleGroup.CORE, MuscleGroup.PAHA, MuscleGroup.BAHU) },
                     preferLowImpact = false
@@ -926,10 +932,11 @@ object RecommendationEngine {
                             (it.id != "preset-jump-rope" || hasJumpRope)
                     } ?: schedPreset
                 } else schedPreset
+                val finalLabel = adaptedShort(finalPreset)
                 headline = if (hasWorkedOutToday) {
                     "Kerja bagus hari ini! Fokus istirahat"
                 } else {
-                    "Lanjutkan jadwal: ${finalPreset.shortName}"
+                    "Lanjutkan jadwal: $finalLabel"
                 }
                 summary = if (hasWorkedOutToday) {
                     "Kamu sudah berlatih hari ini. Lengkapi catatan makan & minum air, lalu istirahat cukup malam ini."
@@ -939,7 +946,7 @@ object RecommendationEngine {
                 primaryAction = if (hasWorkedOutToday) {
                     makePresetAction("Opsional: Peregangan 7 Menit", "preset-mobility-10", 0.75)
                 } else {
-                    makePresetAction("Lihat & Mulai ${finalPreset.shortName}", finalPreset.id, 1.0)
+                    makePresetAction("Lihat & Mulai $finalLabel", finalPreset.id, 1.0)
                 }
                 recExercises = pickMuscles(
                     topWeakGroups.ifEmpty { listOf(MuscleGroup.CORE, MuscleGroup.PUNGGUNG) },

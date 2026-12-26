@@ -283,7 +283,7 @@ class MainActivity : ComponentActivity() {
                         topBar = {
                             RitmaTopBar(
                                 profileName = metrics.profile.name,
-                                onOpenGuide = viewModel::openGuideOverlay,
+                                onOpenGuide = { viewModel.openSheet(ActiveSheet.HelpGuide) },
                                 onOpenProfiles = { viewModel.openSheet(ActiveSheet.ProfileManager()) },
                                 onOpenSettings = { viewModel.openSheet(ActiveSheet.Settings) }
                             )
@@ -301,6 +301,9 @@ class MainActivity : ComponentActivity() {
                                 hasDemoData = snapshot.hasDemoData,
                                 noiseDetectionEnabled = snapshot.settings.noiseDetectionEnabled,
                                 simpleMode = snapshot.settings.simpleMode,
+                                hasDumbbell = snapshot.settings.hasDumbbell,
+                                hasJumpRope = snapshot.settings.hasJumpRope,
+                                hasTummyTrimmer = snapshot.settings.hasTummyTrimmer,
                                 coachGoal = snapshot.settings.coachGoal,
                                 showCoachReasons = ui.showCoachReasons,
                                 selectedPresetId = ui.selectedPresetId,
@@ -340,6 +343,9 @@ class MainActivity : ComponentActivity() {
                             )
                             AppTab.TRAIN -> TrainScreen(
                                 metrics = metrics,
+                                hasDumbbell = snapshot.settings.hasDumbbell,
+                                hasJumpRope = snapshot.settings.hasJumpRope,
+                                hasTummyTrimmer = snapshot.settings.hasTummyTrimmer,
                                 subView = ui.trainSubView,
                                 filter = ui.trainFilter,
                                 searchQuery = ui.trainSearch,
@@ -420,9 +426,8 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // Panduan Interaktif Pemula (muncul pertama kali atau dari tombol '?')
-                    val showOnboarding = !snapshot.settings.onboardingCompleted || ui.showGuideOverlay
-                    if (showOnboarding) {
+                    // Setup Profil Pertama Kali (HANYA muncul saat pertama kali install sebelum onboardingCompleted)
+                    if (!snapshot.settings.onboardingCompleted) {
                         OnboardingOverlay(
                             profile = metrics.profile,
                             currentWeightKg = metrics.latestWeight.weightKg,
@@ -432,14 +437,11 @@ class MainActivity : ComponentActivity() {
                             initialHasTummyTrimmer = snapshot.settings.hasTummyTrimmer,
                             hasDemoData = snapshot.hasDemoData,
                             notifEnabled = snapshot.settings.notifEnabled,
-                            isReplayGuide = snapshot.settings.onboardingCompleted,
+                            isReplayGuide = false,
                             onToggleNotifications = ::handleToggleNotifications,
                             onComplete = viewModel::completeOnboarding,
                             onImportBackup = { launchImport("json") },
-                            onSkip = {
-                                if (snapshot.settings.onboardingCompleted) viewModel.dismissGuideOverlay()
-                                else viewModel.skipOnboarding()
-                            }
+                            onSkip = viewModel::skipOnboarding
                         )
                     }
 
@@ -602,7 +604,7 @@ private fun RitmaTopBar(
             ) {
                 Icon(
                     Icons.AutoMirrored.Rounded.HelpOutline,
-                    contentDescription = "Panduan Cara Pakai",
+                    contentDescription = "Bantuan & Panduan Aplikasi",
                     tint = RfColors.VioletText,
                     modifier = Modifier.size(20.dp)
                 )

@@ -178,6 +178,50 @@ fun SessionPreviewSheetContent(
             .take(5)
     }
 
+    val hasAnyDumbbellStep = remember(items) {
+        items.any { ExerciseCatalog.findById(it.exerciseId)?.let { ex -> ExerciseCatalog.requiredEquipmentKey(ex) == "dumbbell" } == true }
+    }
+    val hasAnyJumpRopeStep = remember(items) {
+        items.any { ExerciseCatalog.findById(it.exerciseId)?.let { ex -> ExerciseCatalog.requiredEquipmentKey(ex) == "jump_rope" } == true }
+    }
+    val hasAnyTrimmerStep = remember(items) {
+        items.any { ExerciseCatalog.findById(it.exerciseId)?.let { ex -> ExerciseCatalog.requiredEquipmentKey(ex) == "tummy_trimmer" } == true }
+    }
+
+    val effectiveTitle = remember(preset?.id, sheet.title, hasAnyDumbbellStep, hasAnyJumpRopeStep, hasAnyTrimmerStep) {
+        if (preset != null) {
+            ExerciseCatalog.adaptedPresetTitle(
+                preset = preset,
+                hasDumbbell = hasAnyDumbbellStep,
+                hasJumpRope = hasAnyJumpRopeStep,
+                hasTummyTrimmer = hasAnyTrimmerStep
+            )
+        } else {
+            sheet.title
+        }
+    }
+
+    val effectiveCoachHeadline = remember(
+        sheet.coachHeadline,
+        preset?.id,
+        effectiveTitle,
+        hasAnyDumbbellStep,
+        hasAnyJumpRopeStep,
+        hasAnyTrimmerStep
+    ) {
+        val raw = sheet.coachHeadline
+        when {
+            raw.isBlank() -> ""
+            !hasAnyDumbbellStep && raw.contains("dumbbell", ignoreCase = true) ->
+                if (raw.contains(":")) "${raw.substringBefore(":")}: Kekuatan Tanpa Alat" else effectiveTitle
+            !hasAnyJumpRopeStep && (raw.contains("jump rope", ignoreCase = true) || raw.contains("skipping", ignoreCase = true)) ->
+                if (raw.contains(":")) "${raw.substringBefore(":")}: Kardio Interval" else effectiveTitle
+            !hasAnyTrimmerStep && raw.contains("trimmer", ignoreCase = true) ->
+                if (raw.contains(":")) "${raw.substringBefore(":")}: Core & Postur" else effectiveTitle
+            else -> raw
+        }
+    }
+
     val missingEquipCount = remember(items, settings.hasDumbbell, settings.hasJumpRope, settings.hasTummyTrimmer) {
         items.count { item ->
             val ex = ExerciseCatalog.findById(item.exerciseId) ?: return@count false
@@ -189,7 +233,7 @@ fun SessionPreviewSheetContent(
     EyebrowText("Pratinjau & Kustomisasi Sesi")
     Spacer(Modifier.height(3.dp))
     Text(
-        text = sheet.title,
+        text = effectiveTitle,
         fontSize = 20.sp,
         fontWeight = FontWeight.SemiBold,
         color = RfColors.TextPrimary
@@ -222,9 +266,9 @@ fun SessionPreviewSheetContent(
                 color = RfColors.VioletText
             )
         }
-        if (sheet.coachHeadline.isNotBlank()) {
+        if (effectiveCoachHeadline.isNotBlank()) {
             Text(
-                sheet.coachHeadline,
+                effectiveCoachHeadline,
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = RfColors.TextPrimary
@@ -638,7 +682,7 @@ fun SessionPreviewSheetContent(
         text = "Mulai Latihan Sekarang (±$estMinutes mnt • ±$estKcal kkal)",
         onClick = {
             if (resolvedSteps.isNotEmpty()) {
-                onStartCustomSession(sheet.title, sheet.category, sheet.presetId, resolvedSteps)
+                onStartCustomSession(effectiveTitle, sheet.category, sheet.presetId, resolvedSteps)
             }
         },
         leadingIcon = { Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
@@ -655,7 +699,7 @@ private fun EquipmentToggleChip(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .defaultMinSize(minHeight = 44.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(if (owned) RfColors.GoodSoft else Color(0x0EFFFFFF))
             .border(1.dp, if (owned) Color(0x6634D399) else RfColors.BorderSubtle, RoundedCornerShape(999.dp))

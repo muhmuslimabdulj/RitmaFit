@@ -75,6 +75,9 @@ private val TrainFilterOptions = listOf(
 @Composable
 fun TrainScreen(
     metrics: DashboardMetrics,
+    hasDumbbell: Boolean,
+    hasJumpRope: Boolean,
+    hasTummyTrimmer: Boolean,
     subView: Int,
     filter: String,
     searchQuery: String,
@@ -130,30 +133,55 @@ fun TrainScreen(
         when (subView) {
             1 -> {
                 items(ExerciseCatalog.presets, key = { it.id }) { p ->
-                    val steps = remember(p.id) { ExerciseCatalog.buildSessionSteps(p, 1.0) }
-                    val dur = remember(p.id) { ExerciseCatalog.estimatePresetDurationSec(p, 1.0) }
-                    val kcal = remember(p.id, metrics.latestWeight.weightKg) {
-                        val segs = steps.map { WorkoutSegment(it.exerciseId, it.name, it.met, it.workSec) }
+                    val steps = remember(p.id, hasDumbbell, hasJumpRope, hasTummyTrimmer) {
+                        ExerciseCatalog.buildAdaptedSessionSteps(p, 1.0, hasDumbbell, hasJumpRope, hasTummyTrimmer)
+                    }
+                    val adaptedTitle = remember(p.id, hasDumbbell, hasJumpRope, hasTummyTrimmer) {
+                        ExerciseCatalog.adaptedPresetTitle(p, hasDumbbell, hasJumpRope, hasTummyTrimmer)
+                    }
+                    val adaptedShort = remember(p.id, hasDumbbell, hasJumpRope, hasTummyTrimmer) {
+                        ExerciseCatalog.adaptedPresetShortName(p, hasDumbbell, hasJumpRope, hasTummyTrimmer)
+                    }
+                    val adaptedDesc = remember(p.id, hasDumbbell, hasJumpRope, hasTummyTrimmer) {
+                        ExerciseCatalog.adaptedPresetDescription(p, hasDumbbell, hasJumpRope, hasTummyTrimmer)
+                    }
+                    val dur = remember(steps) { ExerciseCatalog.estimateStepsDurationSec(steps) }
+                    val kcal = remember(steps, metrics.latestWeight.weightKg) {
+                        val segs = steps.map { WorkoutSegment(it.exerciseId, it.name, it.met, it.workSec * if (it.unilateral) 2 else 1) }
                         MetEngine.calculateSessionCalories(segs, metrics.latestWeight.weightKg).kcal
+                    }
+                    val equipLabel = remember(steps) {
+                        val keys = steps.mapNotNull { st ->
+                            ExerciseCatalog.findById(st.exerciseId)?.let { ExerciseCatalog.requiredEquipmentKey(it) }
+                        }.distinct()
+                        if (keys.isEmpty()) "Tanpa alat"
+                        else "Alat: " + keys.joinToString(", ") {
+                            when (it) {
+                                "dumbbell" -> "Dumbbell"
+                                "jump_rope" -> "Tali Skipping"
+                                "tummy_trimmer" -> "Tummy Trimmer"
+                                else -> it
+                            }
+                        }
                     }
                     BentoCard {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                             Column(Modifier.weight(1f)) {
                                 EyebrowText("${p.badge} • ${steps.size} gerakan")
-                                Text(p.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
+                                Text(adaptedTitle, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
                             }
                             MetricPill("±$kcal kkal", RfColors.OrangeSoft, RfColors.OrangeBright)
                         }
                         Spacer(Modifier.height(4.dp))
-                        Text(p.description, fontSize = 12.5.sp, color = RfColors.TextSecondary)
+                        Text(adaptedDesc, fontSize = 12.5.sp, color = RfColors.TextSecondary)
                         Spacer(Modifier.height(8.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Estimasi ±${UnitFormatter.formatDuration(dur)}", fontSize = 12.sp, color = RfColors.TextMuted)
-                            Text(if (p.rainyDay) "Indoor / Hujan OK" else "Outdoor", fontSize = 12.sp, color = RfColors.TextMuted)
+                            Text(equipLabel, fontSize = 12.sp, color = if (equipLabel == "Tanpa alat") RfColors.Good else RfColors.VioletText)
                         }
                         Spacer(Modifier.height(10.dp))
                         PrimaryOrangeButton(
-                            text = "Mulai ${p.shortName}",
+                            text = "Lihat & Mulai $adaptedShort",
                             onClick = { onStartPreset(p) },
                             leadingIcon = { Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(19.dp)) }
                         )
@@ -191,7 +219,10 @@ fun TrainScreen(
                                         }
                                     }
                                     Text(
-                                        if (isRest) "Hari Istirahat (Rest)" else selectedPreset?.shortName.orEmpty(),
+                                        if (isRest) "Hari Istirahat (Rest)"
+                                        else selectedPreset?.let {
+                                            ExerciseCatalog.adaptedPresetShortName(it, hasDumbbell, hasJumpRope, hasTummyTrimmer)
+                                        }.orEmpty(),
                                         fontSize = 12.sp,
                                         color = if (isRest) Color(0xFFC4B5FD) else RfColors.TextMuted
                                     )
@@ -212,7 +243,13 @@ fun TrainScreen(
                                         )
                                         ExerciseCatalog.presets.forEach { pr ->
                                             DropdownMenuItem(
-                                                text = { Text(pr.name, color = RfColors.TextPrimary, fontSize = 13.5.sp) },
+                                                text = {
+                                                    Text(
+                                                        ExerciseCatalog.adaptedPresetTitle(pr, hasDumbbell, hasJumpRope, hasTummyTrimmer),
+                                                        color = RfColors.TextPrimary,
+                                                        fontSize = 13.5.sp
+                                                    )
+                                                },
                                                 onClick = {
                                                     menuExpanded = false
                                                     onUpdateSchedule(idx, pr.id)

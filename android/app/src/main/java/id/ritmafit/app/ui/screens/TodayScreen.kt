@@ -88,6 +88,9 @@ fun TodayScreen(
     hasDemoData: Boolean,
     noiseDetectionEnabled: Boolean,
     simpleMode: Boolean,
+    hasDumbbell: Boolean,
+    hasJumpRope: Boolean,
+    hasTummyTrimmer: Boolean,
     coachGoal: CoachGoal,
     showCoachReasons: Boolean,
     selectedPresetId: String,
@@ -147,10 +150,18 @@ fun TodayScreen(
     val avgPct = (wPct + sPct + dPct) / 3
 
     val preset = remember(selectedPresetId) { ExerciseCatalog.findPreset(selectedPresetId) }
-    val estDurSec = remember(preset.id, selectedScale) { ExerciseCatalog.estimatePresetDurationSec(preset, selectedScale) }
-    val estKcal = remember(preset.id, selectedScale, metrics.latestWeight.weightKg) {
-        val segs = ExerciseCatalog.buildSessionSteps(preset, selectedScale)
-            .map { WorkoutSegment(it.exerciseId, it.name, it.met, it.workSec * if (it.unilateral) 2 else 1) }
+    val presetSteps = remember(preset.id, selectedScale, hasDumbbell, hasJumpRope, hasTummyTrimmer) {
+        ExerciseCatalog.buildAdaptedSessionSteps(preset, selectedScale, hasDumbbell, hasJumpRope, hasTummyTrimmer)
+    }
+    val adaptedPresetTitle = remember(preset.id, hasDumbbell, hasJumpRope, hasTummyTrimmer) {
+        ExerciseCatalog.adaptedPresetTitle(preset, hasDumbbell, hasJumpRope, hasTummyTrimmer)
+    }
+    val adaptedPresetDesc = remember(preset.id, hasDumbbell, hasJumpRope, hasTummyTrimmer) {
+        ExerciseCatalog.adaptedPresetDescription(preset, hasDumbbell, hasJumpRope, hasTummyTrimmer)
+    }
+    val estDurSec = remember(presetSteps) { ExerciseCatalog.estimateStepsDurationSec(presetSteps) }
+    val estKcal = remember(presetSteps, metrics.latestWeight.weightKg) {
+        val segs = presetSteps.map { WorkoutSegment(it.exerciseId, it.name, it.met, it.workSec * if (it.unilateral) 2 else 1) }
         MetEngine.calculateSessionCalories(segs, metrics.latestWeight.weightKg).kcal
     }
 
@@ -457,16 +468,20 @@ fun TodayScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f)) {
                         EyebrowText("Preset Cepat")
-                        Text(preset.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
+                        Text(adaptedPresetTitle, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
                     }
                     MetricPill(preset.badge, RfColors.PurpleSoft, Color(0xFFC4B5FD))
                 }
                 Spacer(Modifier.height(4.dp))
-                Text(preset.description, fontSize = 12.5.sp, color = RfColors.TextSecondary, lineHeight = 17.5.sp)
+                Text(adaptedPresetDesc, fontSize = 12.5.sp, color = RfColors.TextSecondary, lineHeight = 17.5.sp)
                 Spacer(Modifier.height(10.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     ExerciseCatalog.presets.forEach { p ->
-                        RfChip(label = p.shortName, selected = p.id == preset.id, onClick = { onSelectPreset(p.id) })
+                        RfChip(
+                            label = ExerciseCatalog.adaptedPresetShortName(p, hasDumbbell, hasJumpRope, hasTummyTrimmer),
+                            selected = p.id == preset.id,
+                            onClick = { onSelectPreset(p.id) }
+                        )
                     }
                 }
                 Spacer(Modifier.height(12.dp))

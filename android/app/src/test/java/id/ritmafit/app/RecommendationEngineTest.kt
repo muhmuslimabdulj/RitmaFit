@@ -314,4 +314,46 @@ class RecommendationEngineTest {
         assertEquals(2000, balancedPlan.weeklyReview?.avgDailyIntakeKcal)
         assertTrue(balancedPlan.loadStatusLabel.isNotBlank())
     }
+
+    @Test
+    fun muscleBalanceRespectsMissingDumbbellAndAdaptsTitles() {
+        val wToday = WeightLog("wt", "p1", today, "${today}T06:30:00Z", 73.1)
+        val run1 = WorkoutSession(
+            id = "r1", profileId = "p1", dateKey = UnitFormatter.addDays(today, -1),
+            timestampIso = "${today}T06:30:00Z", title = "Lari", type = "run", category = "kardio",
+            durationSec = 2400, distanceKm = 5.0, kcal = 380, avgMet = 8.5, weightKgUsed = 73.1, rpe = 7,
+            exercises = listOf(WorkoutSegment("jogging-lari", "Jogging / Lari", 8.5, 2400))
+        )
+        val workouts = listOf(run1)
+        val trend = WeightTrendEngine.analyze(listOf(wToday))
+        val tdee = TdeeAdaptiveEngine.calculate(baseProfile, trend.points, workouts, emptyList())
+        val acwr = LoadAndPlateauEngine.calculateAcwr(workouts, today)
+        val plateau = LoadAndPlateauEngine.detectPlateau(trend.points, 70.0, 65.0)
+        val load = LoadAndPlateauEngine.calculateMuscleLoad7d(workouts, ExerciseCatalog.exercises, today)
+
+        val noDumbbellPlan = RecommendationEngine.buildDailyGuide(
+            profile = baseProfile, weightLogs = listOf(wToday), workouts = workouts,
+            trend = trend, tdee = tdee, acwr = acwr, plateau = plateau, muscleLoad = load,
+            schedule = sched, todayKey = today,
+            weekWeightDaysCount = 1, weekSessionsCount = 1, weekDistanceKm = 5.0,
+            coachGoal = CoachGoal.STRENGTH,
+            readiness = ReadinessLevel.READY,
+            hasDumbbell = false, hasJumpRope = false, hasTummyTrimmer = false
+        )
+        assertEquals(RecommendationEngine.CoachMode.MUSCLE_BALANCE, noDumbbellPlan.mode)
+        assertTrue(noDumbbellPlan.primaryAction.presetId != "preset-dumbbell-full")
+        assertFalse(noDumbbellPlan.headline.contains("Dumbbell", ignoreCase = true))
+        assertFalse(noDumbbellPlan.primaryAction.buttonLabel.contains("Dumbbell", ignoreCase = true))
+        assertEquals("Tanpa alat", noDumbbellPlan.equipmentNeededLabel)
+
+        val dbPreset = ExerciseCatalog.findPreset("preset-dumbbell-full")
+        assertEquals("Kekuatan Full Body (Tanpa Alat)", ExerciseCatalog.adaptedPresetTitle(dbPreset, false, false, false))
+        assertEquals("Dumbbell Full Body", ExerciseCatalog.adaptedPresetTitle(dbPreset, true, false, false))
+        assertEquals("Latihan Dumbbell", ExerciseCatalog.adaptedPresetShortName(dbPreset, true, false, false))
+        assertEquals("Kekuatan Tanpa Alat", ExerciseCatalog.adaptedPresetShortName(dbPreset, false, false, false))
+
+        val corePreset = ExerciseCatalog.findPreset("preset-core-trimer")
+        assertEquals("Latihan Core & Postur", ExerciseCatalog.adaptedPresetTitle(corePreset, false, false, false))
+        assertEquals("Core & Tummy Trimmer", ExerciseCatalog.adaptedPresetTitle(corePreset, false, false, true))
+    }
 }

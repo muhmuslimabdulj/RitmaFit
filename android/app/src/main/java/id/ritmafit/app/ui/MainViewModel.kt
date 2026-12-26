@@ -133,6 +133,7 @@ sealed class ActiveSheet {
     data object SkipWorkout : ActiveSheet()
     data class ProfileManager(val editing: Profile? = null, val creatingNew: Boolean = false) : ActiveSheet()
     data class BackupExport(val profileId: String? = null) : ActiveSheet()
+    data object HelpGuide : ActiveSheet()
     data object Settings : ActiveSheet()
     data class ImportActivityPreview(val format: String, val session: WorkoutSession, val durationEstimated: Boolean) : ActiveSheet()
     data class ImportJsonPreview(val payload: BackupPayload) : ActiveSheet()
@@ -196,8 +197,7 @@ data class UiState(
     val chartSelectedIdx: Int? = null,
     val sessionFilter: String = "semua",
     val snapshotRange: SnapshotRange = SnapshotRange.D14,
-    val snapshotIncludeNotes: Boolean = false,
-    val showGuideOverlay: Boolean = false
+    val snapshotIncludeNotes: Boolean = false
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -400,13 +400,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setBodySide(front: Boolean) = _uiState.update { it.copy(bodyFront = front) }
     fun toggleFormulaCard() = _uiState.update { it.copy(showFormulaCard = !it.showFormulaCard) }
     fun toggleCoachReasons() = _uiState.update { it.copy(showCoachReasons = !it.showCoachReasons) }
-    fun openGuideOverlay() = _uiState.update { it.copy(showGuideOverlay = true) }
-    fun dismissGuideOverlay() = _uiState.update { it.copy(showGuideOverlay = false) }
     fun toggleSimpleMode() = updateSettings { it.copy(simpleMode = !it.simpleMode) }
     fun openTrainPresets() = _uiState.update { it.copy(tab = AppTab.TRAIN, trainSubView = 1) }
 
     fun skipOnboarding() {
-        _uiState.update { it.copy(showGuideOverlay = false) }
         updateSettings { it.copy(onboardingCompleted = true) }
     }
 
@@ -484,7 +481,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             repo.saveSettings(nextSettings)
             ReminderScheduler.syncAll(getApplication(), nextSettings)
-            _uiState.update { it.copy(showGuideOverlay = false) }
             emitToast("Selamat datang, $cleanName! Target kalori awal: ~$newBaseline kkal/hr.")
         }
     }
@@ -1108,19 +1104,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // === Guided Session Player ===
     fun openPresetPreview(preset: RoutinePreset, scale: Double = 1.0) {
         val guide = _uiState.value.metrics?.dailyGuide
+        val s = _uiState.value.snapshot?.settings
+        val hasD = s?.hasDumbbell ?: false
+        val hasJ = s?.hasJumpRope ?: false
+        val hasT = s?.hasTummyTrimmer ?: false
+        val adaptedTitle = ExerciseCatalog.adaptedPresetTitle(preset, hasD, hasJ, hasT)
+        val adaptedDesc = ExerciseCatalog.adaptedPresetDescription(preset, hasD, hasJ, hasT)
         val isCoachPick = guide?.primaryAction?.presetId == preset.id
         openSheet(
             ActiveSheet.SessionPreview(
-                title = preset.name,
+                title = adaptedTitle,
                 category = preset.category.name.lowercase(),
                 presetId = preset.id,
                 initialScale = scale,
-                coachHeadline = if (isCoachPick) guide?.headline.orEmpty() else preset.description,
+                coachHeadline = if (isCoachPick) guide?.headline.orEmpty() else adaptedDesc,
                 coachReasons = if (isCoachPick && guide != null && guide.reasons.isNotEmpty()) {
                     guide.reasons
                 } else {
                     listOf(
-                        preset.description,
+                        adaptedDesc,
                         "Gerakan otomatis disesuaikan dengan alat yang kamu miliki, dan bisa diubah sebelum mulai."
                     )
                 }
@@ -1141,14 +1143,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startPreset(preset: RoutinePreset, scale: Double = 1.0) {
         val s = _uiState.value.snapshot?.settings
+        val hasD = s?.hasDumbbell ?: false
+        val hasJ = s?.hasJumpRope ?: false
+        val hasT = s?.hasTummyTrimmer ?: false
         val steps = ExerciseCatalog.buildAdaptedSessionSteps(
             preset = preset,
             scale = scale,
-            hasDumbbell = s?.hasDumbbell ?: false,
-            hasJumpRope = s?.hasJumpRope ?: false,
-            hasTummyTrimmer = s?.hasTummyTrimmer ?: false
+            hasDumbbell = hasD,
+            hasJumpRope = hasJ,
+            hasTummyTrimmer = hasT
         )
-        startSession(preset.name, preset.category.name.lowercase(), steps, preset.id)
+        val title = ExerciseCatalog.adaptedPresetTitle(preset, hasD, hasJ, hasT)
+        startSession(title, preset.category.name.lowercase(), steps, preset.id)
     }
 
     fun startSingleExercise(ex: ExerciseDef) {
@@ -1363,7 +1369,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 repo.mergeBackup(payload, activateImported = true)
             }
             ReminderScheduler.syncAll(getApplication(), updatedSettings)
-            _uiState.update { it.copy(activeSheet = null, showGuideOverlay = false) }
+            _uiState.update { it.copy(activeSheet = null) }
             val activeName = payload.profiles.firstOrNull { it.id == payload.activeProfileId }?.name
                 ?: payload.profiles.firstOrNull()?.name.orEmpty()
             val msg = when {

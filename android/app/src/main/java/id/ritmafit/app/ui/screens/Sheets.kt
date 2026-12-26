@@ -196,6 +196,7 @@ fun RitmaFitBottomSheetHost(
                     onShareFile = onShareBackupFile,
                     onOpenImport = onTriggerImportJson
                 )
+                ActiveSheet.HelpGuide -> HelpGuideSheetContent(onDismiss = onDismiss)
                 ActiveSheet.Settings -> SettingsContent(
                     metrics, settings, onSetWeightUnit, onSetDistanceUnit, onUpdateSettings,
                     onToggleNotifications, onSendTestNotification, onSaveWeeklyGoals, onResetTdee, onClearDemo
