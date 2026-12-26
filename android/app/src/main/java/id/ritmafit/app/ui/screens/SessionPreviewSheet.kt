@@ -54,6 +54,9 @@ import id.ritmafit.app.model.SessionTimelineStep
 import id.ritmafit.app.model.WorkoutSegment
 import id.ritmafit.app.ui.ActiveSheet
 import id.ritmafit.app.ui.DashboardMetrics
+import id.ritmafit.app.ui.components.ExerciseMotionData
+import id.ritmafit.app.ui.components.ExercisePoseVisual
+import id.ritmafit.app.ui.components.MotionType
 import id.ritmafit.app.ui.theme.EyebrowText
 import id.ritmafit.app.ui.theme.MetricPill
 import id.ritmafit.app.ui.theme.PrimaryOrangeButton
@@ -93,6 +96,7 @@ fun SessionPreviewSheetContent(
     var scale by remember(sheet) { mutableDoubleStateOf(sheet.initialScale) }
     var nextUid by remember(sheet) { mutableIntStateOf(100) }
     var swappingUid by remember(sheet) { mutableStateOf<Int?>(null) }
+    var demoUid by remember(sheet) { mutableStateOf<Int?>(null) }
     var showAllAlts by remember(sheet) { mutableStateOf(false) }
     var showAddPicker by remember(sheet) { mutableStateOf(false) }
 
@@ -406,6 +410,13 @@ fun SessionPreviewSheetContent(
                 )
             }
             val isSwappingThis = swappingUid == item.uid
+            val isDemoOpen = demoUid == item.uid
+            val motionMeta = remember(ex.id) { ExerciseMotionData.metaFor(ex.id) }
+            val (motionBg, motionFg) = when (motionMeta.type) {
+                MotionType.ISOMETRIC -> RfColors.GoodSoft to RfColors.Good
+                MotionType.CONTINUOUS -> RfColors.PurpleSoft to RfColors.VioletText
+                MotionType.REPETITIVE -> RfColors.OrangeSoft to RfColors.OrangeBright
+            }
 
             Column(
                 modifier = Modifier
@@ -414,7 +425,7 @@ fun SessionPreviewSheetContent(
                     .background(Color(0x0DFFFFFF))
                     .border(
                         1.dp,
-                        if (!isEquipOk) Color(0x66FBBF24) else if (isSwappingThis) Color(0x70FF6A1A) else RfColors.BorderSubtle,
+                        if (!isEquipOk) Color(0x66FBBF24) else if (isSwappingThis || isDemoOpen) Color(0x70FF6A1A) else RfColors.BorderSubtle,
                         RoundedCornerShape(15.dp)
                     )
                     .padding(12.dp)
@@ -455,6 +466,36 @@ fun SessionPreviewSheetContent(
                             color = RfColors.TextSecondary
                         )
                     }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { demoUid = if (isDemoOpen) null else item.uid }
+                            .testTag("preview_demo_toggle_${item.uid}")
+                    ) {
+                        ExercisePoseVisual(ex.id, modifier = Modifier.size(54.dp))
+                    }
+                }
+
+                if (isDemoOpen) {
+                    Spacer(Modifier.height(9.dp))
+                    ExercisePoseVisual(
+                        exerciseId = ex.id,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(176.dp),
+                        animated = true,
+                        showMotionBadge = true,
+                        showPhaseCaption = true
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        text = motionMeta.guideHint,
+                        fontSize = 11.5.sp,
+                        color = RfColors.TextSecondary,
+                        lineHeight = 16.sp
+                    )
                 }
 
                 Spacer(Modifier.height(7.dp))
@@ -462,6 +503,7 @@ fun SessionPreviewSheetContent(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
+                    MetricPill(motionMeta.type.badge, motionBg, motionFg)
                     ex.primaryMuscles.forEach { mg ->
                         MetricPill(mg.labelId, RfColors.PurpleSoft, RfColors.VioletText)
                     }

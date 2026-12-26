@@ -1,16 +1,38 @@
 package id.ritmafit.app.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -18,280 +40,609 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import id.ritmafit.app.ui.theme.RfColors
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.min
+import kotlin.math.sin
 
-private val PoseContainerShape = RoundedCornerShape(16.dp)
-private val PoseBgBrush = Brush.radialGradient(listOf(Color(0x287C5CFF), Color(0xAA0B0C10)))
-private val PoseDashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
-private val PoseBodyColor = Color(0xFFE8EAF3)
-private val PoseDimColor = Color(0xFF6E748D)
-private val PoseOrangeColor = Color(0xFFFF7A2F)
-private val PosePurpleColor = Color(0xFF9B7BFF)
+private val PoseContainerShape = RoundedCornerShape(18.dp)
+private val PoseBgBrush = Brush.radialGradient(listOf(Color(0x2E7C5CFF), Color(0xCC0A0C12)))
+private val ArrowDashEffect = PathEffect.dashPathEffect(floatArrayOf(7f, 5f))
+
+private val SilhouetteFront = Color(0xFFE9EDF8)
+private val SilhouetteTorso = Color(0xFFD5DCEF)
+private val SilhouetteBack = Color(0xFF646E8E)
+private val ActiveMuscleColor = Color(0xFFFF7A2F)
+private val ActiveMuscleSoft = Color(0x40FF7A2F)
+private val IsometricPulseColor = Color(0xFF34D399)
+private val ArrowGuideColor = Color(0xAA9B85FF)
+private val DumbbellBarColor = Color(0xFF9EA7C2)
+private val DumbbellPlateColor = Color(0xFFFF6A1A)
+private val DumbbellPlateRim = Color(0xFF3A243B)
 
 /**
- * Ilustrasi pose ringan berbasis Compose Canvas untuk 20 gerakan inti.
- * Sengaja statis (tanpa animasi infinite) agar scroll katalog 20 gerakan tetap 60–120 fps.
+ * Visualisasi figur manusia proporsional (bukan stickman kawat) untuk 28 gerakan inti RitmaFit.
+ *
+ * - Di katalog (animated = false): statis, super ringan, tetap 60–120 fps saat scroll.
+ * - Di Detail Gerakan & Player (animated = true): bergerak halus 60 fps sesuai fase gerakan asli,
+ *   lengkap dengan panah arah, badge jenis gerak (Gerak Berulang / Gerak Bergantian / Tahan Diam),
+ *   dan keterangan fase yang sinkron dengan animasi.
  */
 @Composable
 fun ExercisePoseVisual(
     exerciseId: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    animated: Boolean = false,
+    paused: Boolean = false,
+    showMotionBadge: Boolean = false,
+    showPhaseCaption: Boolean = false,
+    onTogglePause: (() -> Unit)? = null
 ) {
-    val body = PoseBodyColor
-    val dim = PoseDimColor
-    val orange = PoseOrangeColor
-    val purple = PosePurpleColor
+    val meta = remember(exerciseId) { ExerciseMotionData.metaFor(exerciseId) }
+
+    val phase01: Float = if (animated && !paused) {
+        val transition = rememberInfiniteTransition(label = "pose_$exerciseId")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = meta.cycleMs, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "phase_$exerciseId"
+        )
+        value
+    } else {
+        // Pose paling ikonik saat diam (thumbnail katalog atau saat dijeda)
+        0.38f
+    }
+
+    val pose = ExerciseMotionData.evaluatePose(exerciseId, phase01)
+    val badgeColors = when (meta.type) {
+        MotionType.ISOMETRIC -> RfColors.GoodSoft to RfColors.Good
+        MotionType.CONTINUOUS -> RfColors.PurpleSoft to RfColors.VioletText
+        MotionType.REPETITIVE -> RfColors.OrangeSoft to RfColors.OrangeBright
+    }
 
     Box(
         modifier = modifier
             .clip(PoseContainerShape)
             .background(PoseBgBrush)
-            .border(1.dp, Color(0x14FFFFFF), PoseContainerShape)
-            .padding(4.dp)
+            .border(1.dp, Color(0x1EFFFFFF), PoseContainerShape)
     ) {
-        Spacer(modifier = Modifier.fillMaxSize().drawWithCache {
-            val sx = size.width / 120f
-            val sy = size.height / 120f
-            val cachedPath: Path? = when (exerciseId) {
-                "jump-rope" -> Path().apply {
-                    moveTo(40f * sx, 56f * sy)
-                    cubicTo(22f * sx, 104f * sy, 98f * sx, 104f * sy, 80f * sx, 56f * sy)
-                }
-                "tummy-trimmer" -> Path().apply {
-                    moveTo(68f * sx, 60f * sy)
-                    quadraticTo(50f * sx, 56f * sy, 38f * sx, 78f * sy)
-                }
-                "superman-hold" -> Path().apply {
-                    moveTo(22f * sx, 72f * sy)
-                    quadraticTo(60f * sx, 98f * sy, 96f * sx, 66f * sy)
-                }
-                "cat-cow" -> Path().apply {
-                    moveTo(80f * sx, 66f * sy)
-                    quadraticTo(58f * sx, 46f * sy, 38f * sx, 66f * sy)
-                }
-                else -> null
-            }
-            val headStroke = Stroke(width = 2.8f * sx)
-            val ropeStroke = Stroke(2f * sx, pathEffect = PoseDashEffect)
-            val spineStroke = Stroke(3.4f * sx, cap = StrokeCap.Round)
-            val arcStroke = Stroke(3.6f * sx, cap = StrokeCap.Round)
-            val wheelStroke = Stroke(2.4f * sx)
-            val boxStroke = Stroke(1.5f * sx)
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    top = if (showMotionBadge) 22.dp else 4.dp,
+                    bottom = if (showPhaseCaption) 28.dp else 4.dp,
+                    start = 6.dp,
+                    end = 6.dp
+                )
+        ) {
+            val scale = min(size.width, size.height) / 120f
+            val ox = (size.width - 120f * scale) * 0.5f
+            val oy = (size.height - 120f * scale) * 0.5f
+            drawProportionalHuman(pose, scale, ox, oy, showGuides = animated || showMotionBadge)
+        }
 
-            onDrawBehind {
-            fun p(x: Float, y: Float) = Offset(x * sx, y * sy)
-            val w = 3.2f * sx
-            fun seg(x1: Float, y1: Float, x2: Float, y2: Float, c: Color = body, sw: Float = w) {
-                drawLine(c, p(x1, y1), p(x2, y2), strokeWidth = sw, cap = StrokeCap.Round)
+        if (showMotionBadge) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(badgeColors.first)
+                    .border(1.dp, badgeColors.second.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(badgeColors.second)
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = meta.type.badge,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = badgeColors.second
+                )
             }
-            fun head(x: Float, y: Float, r: Float = 7.5f) {
-                drawCircle(body, r * sx, p(x, y), style = headStroke)
-            }
+        }
 
-            // Garis lantai
-            drawOval(Color(0x247C5CFF), p(26f, 97f), Size(68f * sx, 10f * sy))
-            drawLine(Color(0x1FFFFFFF), p(18f, 102f), p(102f, 102f), 1.4f * sx, StrokeCap.Round)
+        if (onTogglePause != null && animated) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp)
+                    .minimumInteractiveComponentSize()
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x9912141E))
+                    .border(1.dp, Color(0x28FFFFFF), CircleShape)
+                    .clickable(onClick = onTogglePause)
+                    .testTag("pose_animation_toggle")
+            ) {
+                Icon(
+                    imageVector = if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                    contentDescription = if (paused) "Putar animasi gerakan" else "Jeda animasi gerakan",
+                    tint = RfColors.TextPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
 
-            when (exerciseId) {
-                "jump-rope" -> {
-                    head(60f, 28f); seg(60f, 36f, 60f, 66f)
-                    seg(60f, 44f, 44f, 56f, orange); seg(60f, 44f, 76f, 56f, orange)
-                    seg(60f, 66f, 50f, 92f); seg(60f, 66f, 70f, 92f)
-                    cachedPath?.let { drawPath(it, purple, style = ropeStroke) }
-                }
-                "jogging-lari" -> {
-                    head(64f, 28f); seg(62f, 36f, 56f, 66f)
-                    seg(60f, 44f, 78f, 50f, orange); seg(78f, 50f, 85f, 42f, orange)
-                    seg(60f, 44f, 42f, 56f, dim)
-                    seg(56f, 66f, 74f, 78f, orange); seg(74f, 78f, 70f, 98f, orange)
-                    seg(56f, 66f, 42f, 84f); seg(42f, 84f, 28f, 90f)
-                }
-                "brisk-walk" -> {
-                    head(60f, 28f); seg(60f, 36f, 58f, 67f)
-                    seg(59f, 44f, 73f, 58f, purple); seg(59f, 44f, 45f, 58f, dim)
-                    seg(58f, 67f, 72f, 98f, orange); seg(58f, 67f, 44f, 98f)
-                }
-                "high-knees" -> {
-                    head(58f, 26f); seg(58f, 34f, 58f, 65f)
-                    seg(58f, 43f, 74f, 52f, purple); seg(74f, 52f, 74f, 41f, purple)
-                    seg(58f, 43f, 44f, 54f, dim)
-                    seg(58f, 65f, 78f, 65f, orange); seg(78f, 65f, 78f, 88f, orange)
-                    seg(58f, 65f, 52f, 98f)
-                }
-                "jumping-jacks" -> {
-                    head(60f, 29f); seg(60f, 37f, 60f, 66f)
-                    seg(60f, 44f, 36f, 24f, orange); seg(60f, 44f, 84f, 24f, orange)
-                    seg(60f, 66f, 38f, 98f, purple); seg(60f, 66f, 82f, 98f, purple)
-                }
-                "shadow-boxing" -> {
-                    head(52f, 29f); seg(52f, 37f, 50f, 67f)
-                    seg(52f, 44f, 88f, 42f, orange)
-                    drawCircle(orange, 4.2f * sx, p(90f, 42f))
-                    seg(52f, 46f, 62f, 48f, purple); seg(62f, 48f, 58f, 36f, purple)
-                    seg(50f, 67f, 38f, 98f); seg(50f, 67f, 68f, 98f)
-                }
-                "mountain-climbers" -> {
-                    head(88f, 60f, 6.5f); seg(82f, 64f, 40f, 74f)
-                    seg(80f, 66f, 82f, 100f, purple)
-                    seg(40f, 74f, 60f, 80f, orange); seg(60f, 80f, 50f, 100f, orange)
-                    seg(40f, 74f, 22f, 100f, dim)
-                }
-                "burpee-low-impact" -> {
-                    head(60f, 30f); seg(60f, 38f, 54f, 68f)
-                    seg(58f, 45f, 44f, 24f, orange); seg(58f, 45f, 74f, 24f, orange)
-                    seg(54f, 68f, 68f, 82f, purple); seg(68f, 82f, 64f, 100f, purple)
-                    seg(54f, 68f, 40f, 84f, purple); seg(40f, 84f, 46f, 100f, purple)
-                }
-                "tummy-trimmer" -> {
-                    head(72f, 54f, 7f)
-                    cachedPath?.let { drawPath(it, body, style = spineStroke) }
-                    seg(62f, 60f, 88f, 94f, orange)
-                    drawCircle(purple, 5.2f * sx, p(88f, 95f), style = wheelStroke)
-                    seg(38f, 78f, 42f, 98f, dim); seg(42f, 98f, 22f, 98f, dim)
-                }
-                "push-up" -> {
-                    head(92f, 64f, 6.5f); seg(85f, 68f, 26f, 86f)
-                    seg(80f, 70f, 84f, 86f, orange); seg(84f, 86f, 80f, 100f, orange)
-                    seg(26f, 86f, 22f, 100f, purple)
-                }
-                "incline-knee-push-up" -> {
-                    drawRoundRect(Color(0x287C5CFF), p(76f, 76f), Size(26f * sx, 26f * sy))
-                    drawRoundRect(purple, p(76f, 76f), Size(26f * sx, 26f * sy), style = boxStroke)
-                    head(88f, 44f, 6.5f); seg(83f, 49f, 34f, 82f)
-                    seg(78f, 54f, 84f, 76f, orange)
-                    seg(34f, 82f, 26f, 98f, dim); seg(26f, 98f, 40f, 98f, dim)
-                }
-                "bodyweight-squat" -> {
-                    head(62f, 34f); seg(60f, 42f, 46f, 68f)
-                    seg(58f, 48f, 84f, 48f, purple)
-                    seg(46f, 68f, 70f, 74f, orange); seg(70f, 74f, 60f, 100f, orange)
-                }
-                "reverse-lunge" -> {
-                    head(60f, 30f); seg(60f, 38f, 60f, 66f)
-                    seg(60f, 46f, 48f, 56f, dim); seg(60f, 46f, 72f, 56f, dim)
-                    seg(60f, 66f, 80f, 68f, orange); seg(80f, 68f, 80f, 100f, orange)
-                    seg(60f, 66f, 44f, 86f, purple); seg(44f, 86f, 28f, 96f, purple)
-                }
-                "glute-bridge" -> {
-                    head(28f, 90f, 6.5f)
-                    seg(34f, 92f, 66f, 64f, orange, 3.6f * sx)
-                    seg(66f, 64f, 88f, 72f, purple, 3.6f * sx)
-                    seg(88f, 72f, 90f, 100f)
-                    seg(38f, 96f, 72f, 96f, dim, 2.4f * sx)
-                }
-                "plank" -> {
-                    head(92f, 70f, 6.5f); seg(86f, 74f, 26f, 86f, orange, 3.6f * sx)
-                    seg(82f, 76f, 80f, 96f, purple); seg(80f, 96f, 94f, 96f, purple)
-                    seg(26f, 86f, 24f, 100f)
-                }
-                "side-plank" -> {
-                    head(88f, 52f, 6.5f); seg(82f, 56f, 28f, 96f, orange, 3.6f * sx)
-                    seg(78f, 62f, 78f, 98f, purple); seg(76f, 60f, 68f, 30f)
-                }
-                "dead-bug" -> {
-                    head(32f, 88f, 6.5f); seg(38f, 90f, 78f, 90f)
-                    seg(48f, 88f, 48f, 54f, purple); seg(52f, 88f, 76f, 72f, orange)
-                    seg(78f, 90f, 78f, 64f, purple); seg(78f, 64f, 96f, 64f, purple)
-                    seg(78f, 90f, 102f, 84f, orange)
-                }
-                "superman-hold" -> {
-                    head(82f, 70f, 6.5f)
-                    cachedPath?.let { drawPath(it, orange, style = arcStroke) }
-                    seg(78f, 74f, 98f, 62f, purple)
-                }
-                "cat-cow" -> {
-                    head(86f, 60f, 6.5f)
-                    cachedPath?.let { drawPath(it, purple, style = arcStroke) }
-                    seg(78f, 68f, 80f, 100f); seg(38f, 66f, 38f, 100f, orange); seg(38f, 98f, 22f, 98f, dim)
-                }
-                "dumbbell-bicep-curl" -> {
-                    fun db(x: Float, y: Float) {
-                        seg(x - 5f, y, x + 5f, y, purple, 2.2f * sx)
-                        drawCircle(orange, 2.8f * sx, p(x - 5f, y))
-                        drawCircle(orange, 2.8f * sx, p(x + 5f, y))
-                    }
-                    head(60f, 26f); seg(60f, 34f, 60f, 66f)
-                    seg(60f, 43f, 46f, 56f, orange); seg(46f, 56f, 48f, 41f, orange); db(48f, 39f)
-                    seg(60f, 43f, 74f, 56f, orange); seg(74f, 56f, 72f, 41f, orange); db(72f, 39f)
-                    seg(60f, 66f, 50f, 98f); seg(60f, 66f, 70f, 98f)
-                }
-                "dumbbell-shoulder-press" -> {
-                    fun db(x: Float, y: Float) {
-                        seg(x - 5f, y, x + 5f, y, purple, 2.2f * sx)
-                        drawCircle(orange, 2.8f * sx, p(x - 5f, y))
-                        drawCircle(orange, 2.8f * sx, p(x + 5f, y))
-                    }
-                    head(60f, 32f); seg(60f, 40f, 60f, 68f)
-                    seg(60f, 46f, 42f, 36f, orange); seg(42f, 36f, 42f, 18f, orange); db(42f, 16f)
-                    seg(60f, 46f, 78f, 36f, orange); seg(78f, 36f, 78f, 18f, orange); db(78f, 16f)
-                    seg(60f, 68f, 50f, 98f); seg(60f, 68f, 70f, 98f)
-                }
-                "dumbbell-bent-over-row" -> {
-                    fun db(x: Float, y: Float) {
-                        seg(x - 4f, y, x + 4f, y, purple, 2.2f * sx)
-                        drawCircle(orange, 3f * sx, p(x - 4f, y))
-                        drawCircle(orange, 3f * sx, p(x + 4f, y))
-                    }
-                    head(84f, 38f, 6.5f); seg(79f, 44f, 48f, 64f, orange, 3.6f * sx)
-                    seg(70f, 50f, 64f, 74f, purple); db(64f, 77f)
-                    seg(48f, 64f, 54f, 82f); seg(54f, 82f, 48f, 99f)
-                }
-                "dumbbell-floor-press" -> {
-                    fun db(x: Float, y: Float) {
-                        seg(x - 6f, y, x + 6f, y, purple, 2.4f * sx)
-                        drawCircle(orange, 3f * sx, p(x - 6f, y))
-                        drawCircle(orange, 3f * sx, p(x + 6f, y))
-                    }
-                    head(30f, 88f, 6.5f); seg(36f, 91f, 72f, 91f)
-                    seg(48f, 91f, 48f, 54f, orange, 3.4f * sx); db(48f, 51f)
-                    seg(72f, 91f, 84f, 74f); seg(84f, 74f, 96f, 99f)
-                }
-                "dumbbell-goblet-squat" -> {
-                    head(62f, 34f); seg(60f, 42f, 46f, 68f)
-                    seg(58f, 48f, 74f, 48f, purple)
-                    drawCircle(orange, 3.6f * sx, p(76f, 45f))
-                    drawCircle(orange, 3.6f * sx, p(76f, 53f))
-                    seg(76f, 45f, 76f, 53f, purple, 2.4f * sx)
-                    seg(46f, 68f, 70f, 74f, orange); seg(70f, 74f, 60f, 100f, orange)
-                }
-                "dumbbell-rdl" -> {
-                    fun db(x: Float, y: Float) {
-                        seg(x - 5f, y, x + 5f, y, purple, 2.2f * sx)
-                        drawCircle(orange, 2.8f * sx, p(x - 5f, y))
-                        drawCircle(orange, 2.8f * sx, p(x + 5f, y))
-                    }
-                    head(88f, 40f, 6.5f); seg(82f, 45f, 46f, 62f, orange, 3.6f * sx)
-                    seg(74f, 48f, 72f, 82f, purple); db(72f, 85f)
-                    seg(46f, 62f, 52f, 99f)
-                }
-                "dumbbell-lateral-raise" -> {
-                    fun db(x: Float, y: Float) {
-                        seg(x, y - 4f, x, y + 4f, purple, 2.2f * sx)
-                        drawCircle(orange, 2.6f * sx, p(x, y - 4f))
-                        drawCircle(orange, 2.6f * sx, p(x, y + 4f))
-                    }
-                    head(60f, 28f); seg(60f, 36f, 60f, 66f)
-                    seg(60f, 44f, 26f, 44f, orange); db(23f, 44f)
-                    seg(60f, 44f, 94f, 44f, orange); db(97f, 44f)
-                    seg(60f, 66f, 50f, 98f); seg(60f, 66f, 70f, 98f)
-                }
-                "dumbbell-tricep-extension" -> {
-                    head(60f, 34f); seg(60f, 42f, 60f, 68f)
-                    seg(60f, 46f, 52f, 24f, orange); seg(60f, 46f, 68f, 24f, orange)
-                    seg(52f, 24f, 60f, 18f, purple); seg(68f, 24f, 60f, 18f, purple)
-                    drawCircle(orange, 3.2f * sx, p(56f, 16f))
-                    drawCircle(orange, 3.2f * sx, p(64f, 16f))
-                    seg(60f, 68f, 50f, 98f); seg(60f, 68f, 70f, 98f)
-                }
-                else -> { // worlds-greatest-stretch
-                    head(72f, 48f, 6.5f); seg(68f, 54f, 46f, 74f)
-                    seg(66f, 56f, 66f, 26f, orange); seg(66f, 56f, 76f, 98f, dim)
-                    seg(46f, 74f, 84f, 74f, purple); seg(84f, 74f, 84f, 100f, purple)
-                    seg(46f, 74f, 22f, 98f)
-                }
+        if (showPhaseCaption) {
+            val caption = if (paused) {
+                "Animasi dijeda • Ketuk ▶ untuk lanjut"
+            } else {
+                ExerciseMotionData.currentPhaseLabel(exerciseId, phase01)
             }
+            Row(
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xBB0D0F18))
+                    .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 11.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = caption,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = RfColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
             }
-        })
+        }
     }
+}
+
+private fun DrawScope.drawProportionalHuman(
+    pose: HumanPose,
+    s: Float,
+    ox: Float,
+    oy: Float,
+    showGuides: Boolean
+) {
+    fun pt(o: Offset) = Offset(ox + o.x * s, oy + o.y * s)
+    fun pt(x: Float, y: Float) = Offset(ox + x * s, oy + y * s)
+
+    // 1. Lantai / matras + bayangan lembut
+    drawOval(
+        color = Color(0x287C5CFF),
+        topLeft = pt(18f, 99f),
+        size = Size(84f * s, 9.5f * s)
+    )
+    drawLine(
+        color = Color(0x26FFFFFF),
+        start = pt(12f, 104f),
+        end = pt(108f, 104f),
+        strokeWidth = 1.4f * s,
+        cap = StrokeCap.Round
+    )
+
+    // 2. Properti latar belakang (Incline bench)
+    if (pose.prop == PoseProp.INCLINE_BENCH) {
+        drawRoundRect(
+            color = Color(0x367C5CFF),
+            topLeft = pt(79f, 75f),
+            size = Size(26f * s, 29f * s),
+            cornerRadius = CornerRadius(4f * s, 4f * s)
+        )
+        drawRoundRect(
+            color = Color(0x999B85FF),
+            topLeft = pt(79f, 75f),
+            size = Size(26f * s, 29f * s),
+            cornerRadius = CornerRadius(4f * s, 4f * s),
+            style = Stroke(width = 1.6f * s)
+        )
+    }
+
+    // 3. Panah panduan arah gerak (hanya saat ukuran besar / animasi)
+    if (showGuides) {
+        pose.arrows.forEach { arrow ->
+            drawMotionArrow(pt(arrow.from), pt(arrow.to), arrow.bidirectional, s)
+        }
+    }
+
+    // 4. Efek napas & stabilitas khusus gerakan Tahan Diam (Isometrik)
+    if (pose.isIsometric) {
+        val midCore = Offset(
+            (pose.shoulder.x + pose.hip.x) * 0.5f,
+            (pose.shoulder.y + pose.hip.y) * 0.5f
+        )
+        val pulseR = (13f + pose.breathPulse * 5.5f) * s
+        val pulseAlpha = 0.28f - pose.breathPulse * 0.14f
+        drawCircle(
+            color = IsometricPulseColor.copy(alpha = pulseAlpha.coerceIn(0.06f, 0.3f)),
+            radius = pulseR,
+            center = pt(midCore)
+        )
+        drawCircle(
+            color = IsometricPulseColor.copy(alpha = 0.55f),
+            radius = (11.5f + pose.breathPulse * 2.5f) * s,
+            center = pt(midCore),
+            style = Stroke(width = 1.3f * s, pathEffect = ArrowDashEffect)
+        )
+    }
+
+    // 5. Tali Skipping di belakang tubuh saat lewat atas
+    if (pose.prop == PoseProp.JUMP_ROPE && pose.ropePhase >= 0.5f) {
+        drawJumpRopeArc(pt(pose.backHand), pt(pose.frontHand), pose.ropePhase, s, front = false)
+    }
+
+    val legsHighlight = pose.activeZone == ActiveZone.LEGS_GLUTES
+    val armsHighlight = pose.activeZone == ActiveZone.CHEST_ARMS || pose.activeZone == ActiveZone.BACK_SHOULDERS
+    val torsoHighlight = pose.activeZone == ActiveZone.CORE || pose.activeZone == ActiveZone.BACK_SHOULDERS
+
+    val frontLegColor = if (legsHighlight) ActiveMuscleColor else SilhouetteFront
+    val frontArmColor = if (armsHighlight) ActiveMuscleColor else SilhouetteFront
+    val backLegColor = if (pose.frontView) frontLegColor else SilhouetteBack
+    val backArmColor = if (pose.frontView) frontArmColor else SilhouetteBack
+
+    val leftShoulder = if (pose.frontView) {
+        Offset(pose.shoulder.x - pose.shoulderHalfWidth, pose.shoulder.y + 1.5f)
+    } else pose.shoulder
+    val rightShoulder = if (pose.frontView) {
+        Offset(pose.shoulder.x + pose.shoulderHalfWidth, pose.shoulder.y + 1.5f)
+    } else pose.shoulder
+    val leftHip = if (pose.frontView) {
+        Offset(pose.hip.x - pose.hipHalfWidth, pose.hip.y + 2f)
+    } else pose.hip
+    val rightHip = if (pose.frontView) {
+        Offset(pose.hip.x + pose.hipHalfWidth, pose.hip.y + 2f)
+    } else pose.hip
+
+    // 6. Anggota tubuh BELAKANG (atau KIRI pada tampak depan)
+    if (!pose.frontView) {
+        drawLeg(pt(leftHip), pt(pose.backKnee), pt(pose.backFoot), backLegColor, s, isBack = true)
+        drawArm(pt(leftShoulder), pt(pose.backElbow), pt(pose.backHand), backArmColor, s, isBack = true)
+    } else {
+        drawLeg(pt(leftHip), pt(pose.backKnee), pt(pose.backFoot), backLegColor, s, isBack = false)
+        drawLeg(pt(rightHip), pt(pose.frontKnee), pt(pose.frontFoot), frontLegColor, s, isBack = false)
+    }
+
+    // 7. TORSO & PINGGUL anatomis (berisi, bukan garis tipis!)
+    if (pose.frontView) {
+        drawFrontTorso(pose, s, ox, oy, torsoHighlight)
+    } else {
+        drawSideTorso(pose, s, ox, oy, torsoHighlight)
+    }
+
+    // 8. LEHER & KEPALA solid proporsional
+    drawTaperedLimb(pt(pose.shoulder), pt(pose.neck), 3.4f * s, 2.8f * s, SilhouetteTorso)
+    val headCenter = pt(pose.head)
+    val headR = 7.4f * s
+    drawCircle(color = SilhouetteFront, radius = headR, center = headCenter)
+    // Highlight halus di bagian atas kepala agar tampak berdimensi
+    drawCircle(
+        color = Color(0x38FFFFFF),
+        radius = headR * 0.48f,
+        center = Offset(headCenter.x - headR * 0.2f, headCenter.y - headR * 0.25f)
+    )
+
+    // 9. Anggota tubuh DEPAN (atau kedua lengan pada tampak depan)
+    if (pose.frontView) {
+        drawArm(pt(leftShoulder), pt(pose.backElbow), pt(pose.backHand), backArmColor, s, isBack = false)
+        drawArm(pt(rightShoulder), pt(pose.frontElbow), pt(pose.frontHand), frontArmColor, s, isBack = false)
+    } else {
+        drawLeg(pt(rightHip), pt(pose.frontKnee), pt(pose.frontFoot), frontLegColor, s, isBack = false)
+        drawArm(pt(rightShoulder), pt(pose.frontElbow), pt(pose.frontHand), frontArmColor, s, isBack = false)
+    }
+
+    // 10. Peralatan di tangan (Dumbbell / Ab Wheel / Jump Rope depan)
+    when (pose.prop) {
+        PoseProp.DUMBBELL_BOTH -> {
+            drawDumbbell(pt(pose.backHand), s, horizontal = true)
+            drawDumbbell(pt(pose.frontHand), s, horizontal = true)
+        }
+        PoseProp.DUMBBELL_FRONT_ONLY -> {
+            drawDumbbell(pt(pose.frontHand), s, horizontal = true)
+        }
+        PoseProp.DUMBBELL_GOBLET -> {
+            val midHand = Offset(
+                (pose.backHand.x + pose.frontHand.x) * 0.5f,
+                (pose.backHand.y + pose.frontHand.y) * 0.5f
+            )
+            drawDumbbell(pt(midHand), s, horizontal = false)
+        }
+        PoseProp.AB_WHEEL -> {
+            val wheelPos = pt(pose.frontHand)
+            drawCircle(color = Color(0xFF1F2436), radius = 6.2f * s, center = wheelPos)
+            drawCircle(
+                color = Color(0xFF9B85FF),
+                radius = 6.2f * s,
+                center = wheelPos,
+                style = Stroke(width = 2.4f * s)
+            )
+            drawCircle(color = ActiveMuscleColor, radius = 2.2f * s, center = wheelPos)
+        }
+        PoseProp.JUMP_ROPE -> {
+            if (pose.ropePhase < 0.5f) {
+                drawJumpRopeArc(pt(pose.backHand), pt(pose.frontHand), pose.ropePhase, s, front = true)
+            }
+        }
+        else -> Unit
+    }
+}
+
+private fun DrawScope.drawFrontTorso(
+    pose: HumanPose,
+    s: Float,
+    ox: Float,
+    oy: Float,
+    highlightCore: Boolean
+) {
+    fun pt(x: Float, y: Float) = Offset(ox + x * s, oy + y * s)
+    val sx = pose.shoulder.x
+    val sy = pose.shoulder.y
+    val hx = pose.hip.x
+    val hy = pose.hip.y
+    val sw = pose.shoulderHalfWidth
+    val hw = pose.hipHalfWidth
+    val ww = hw * 0.84f
+    val wy = sy + (hy - sy) * 0.62f
+
+    val torsoPath = Path().apply {
+        moveTo(pt(sx - sw, sy).x, pt(sx - sw, sy).y)
+        lineTo(pt(sx + sw, sy).x, pt(sx + sw, sy).y)
+        quadraticTo(
+            pt(sx + ww + 1f, wy).x, pt(sx + ww + 1f, wy).y,
+            pt(hx + hw, hy + 2f).x, pt(hx + hw, hy + 2f).y
+        )
+        quadraticTo(
+            pt(hx, hy + 6.5f).x, pt(hx, hy + 6.5f).y,
+            pt(hx - hw, hy + 2f).x, pt(hx - hw, hy + 2f).y
+        )
+        quadraticTo(
+            pt(sx - ww - 1f, wy).x, pt(sx - ww - 1f, wy).y,
+            pt(sx - sw, sy).x, pt(sx - sw, sy).y
+        )
+        close()
+    }
+    drawPath(torsoPath, color = SilhouetteTorso)
+    // Bahu bulat atletis
+    drawCircle(SilhouetteTorso, radius = 4.4f * s, center = pt(sx - sw + 1.2f, sy + 1.8f))
+    drawCircle(SilhouetteTorso, radius = 4.4f * s, center = pt(sx + sw - 1.2f, sy + 1.8f))
+    if (highlightCore) {
+        drawCircle(
+            color = ActiveMuscleSoft,
+            radius = 9f * s,
+            center = pt((sx + hx) * 0.5f, (sy + hy) * 0.52f)
+        )
+    }
+}
+
+private fun DrawScope.drawSideTorso(
+    pose: HumanPose,
+    s: Float,
+    ox: Float,
+    oy: Float,
+    highlightCore: Boolean
+) {
+    fun pt(o: Offset) = Offset(ox + o.x * s, oy + o.y * s)
+    val sh = pt(pose.shoulder)
+    val hp = pt(pose.hip)
+    val ctrl = Offset(
+        (sh.x + hp.x) * 0.5f + pose.spineBend.x * s,
+        (sh.y + hp.y) * 0.5f + pose.spineBend.y * s
+    )
+    if (pose.spineBend == Offset.Zero) {
+        drawTaperedLimb(sh, hp, 7.2f * s, 6.2f * s, SilhouetteTorso)
+    } else {
+        val spine = Path().apply {
+            moveTo(sh.x, sh.y)
+            quadraticTo(ctrl.x, ctrl.y, hp.x, hp.y)
+        }
+        drawPath(
+            path = spine,
+            color = SilhouetteTorso,
+            style = Stroke(width = 11.5f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+    // Sorotan otot inti / punggung saat aktif
+    if (highlightCore) {
+        drawCircle(
+            color = if (pose.isIsometric) IsometricPulseColor.copy(alpha = 0.34f) else ActiveMuscleSoft,
+            radius = 8.8f * s,
+            center = ctrl
+        )
+    }
+}
+
+private fun DrawScope.drawLeg(
+    hip: Offset,
+    knee: Offset,
+    foot: Offset,
+    color: Color,
+    s: Float,
+    isBack: Boolean
+) {
+    val alphaFactor = if (isBack) 0.92f else 1f
+    val c = color.copy(alpha = alphaFactor)
+    // Paha (lebih lebar di pangkal pinggul, meruncing ke lutut)
+    drawTaperedLimb(hip, knee, 5.2f * s, 3.8f * s, c)
+    // Betis (meruncing dari lutut ke pergelangan kaki)
+    drawTaperedLimb(knee, foot, 3.6f * s, 2.4f * s, c)
+    // Sepatu / telapak kaki membulat
+    drawOval(
+        color = c,
+        topLeft = Offset(foot.x - 3.6f * s, foot.y - 2.2f * s),
+        size = Size(8.2f * s, 4.4f * s)
+    )
+}
+
+private fun DrawScope.drawArm(
+    shoulder: Offset,
+    elbow: Offset,
+    hand: Offset,
+    color: Color,
+    s: Float,
+    isBack: Boolean
+) {
+    val c = color.copy(alpha = if (isBack) 0.9f else 1f)
+    drawTaperedLimb(shoulder, elbow, 3.8f * s, 2.9f * s, c)
+    drawTaperedLimb(elbow, hand, 2.8f * s, 2.1f * s, c)
+    drawCircle(color = c, radius = 2.6f * s, center = hand)
+}
+
+/**
+ * Menggambar segmen anggota tubuh meruncing (kapsul anatomis) dari `from` ke `to`
+ * dengan ketebalan `rStart` -> `rEnd` sehingga tampil seperti siluet manusia solid.
+ */
+private fun DrawScope.drawTaperedLimb(
+    from: Offset,
+    to: Offset,
+    rStart: Float,
+    rEnd: Float,
+    color: Color
+) {
+    val dx = to.x - from.x
+    val dy = to.y - from.y
+    val dist = hypot(dx, dy)
+    if (dist < 0.01f) {
+        drawCircle(color = color, radius = rStart, center = from)
+        return
+    }
+    val nx = -dy / dist
+    val ny = dx / dist
+    val path = Path().apply {
+        moveTo(from.x + nx * rStart, from.y + ny * rStart)
+        lineTo(to.x + nx * rEnd, to.y + ny * rEnd)
+        lineTo(to.x - nx * rEnd, to.y - ny * rEnd)
+        lineTo(from.x - nx * rStart, from.y - ny * rStart)
+        close()
+    }
+    drawPath(path, color = color)
+    drawCircle(color = color, radius = rStart, center = from)
+    drawCircle(color = color, radius = rEnd, center = to)
+}
+
+private fun DrawScope.drawDumbbell(center: Offset, s: Float, horizontal: Boolean) {
+    if (horizontal) {
+        val half = 5.4f * s
+        drawLine(
+            color = DumbbellBarColor,
+            start = Offset(center.x - half, center.y),
+            end = Offset(center.x + half, center.y),
+            strokeWidth = 2.4f * s,
+            cap = StrokeCap.Round
+        )
+        val pw = 3.2f * s
+        val ph = 6.8f * s
+        listOf(center.x - half, center.x + half).forEach { px ->
+            drawRoundRect(
+                color = DumbbellPlateColor,
+                topLeft = Offset(px - pw * 0.5f, center.y - ph * 0.5f),
+                size = Size(pw, ph),
+                cornerRadius = CornerRadius(1.2f * s, 1.2f * s)
+            )
+            drawRoundRect(
+                color = DumbbellPlateRim,
+                topLeft = Offset(px - pw * 0.5f, center.y - ph * 0.5f),
+                size = Size(pw, ph),
+                cornerRadius = CornerRadius(1.2f * s, 1.2f * s),
+                style = Stroke(width = 0.8f * s)
+            )
+        }
+    } else {
+        val half = 5.0f * s
+        drawLine(
+            color = DumbbellBarColor,
+            start = Offset(center.x, center.y - half),
+            end = Offset(center.x, center.y + half),
+            strokeWidth = 2.4f * s,
+            cap = StrokeCap.Round
+        )
+        val pw = 7.4f * s
+        val ph = 3.2f * s
+        listOf(center.y - half, center.y + half).forEach { py ->
+            drawRoundRect(
+                color = DumbbellPlateColor,
+                topLeft = Offset(center.x - pw * 0.5f, py - ph * 0.5f),
+                size = Size(pw, ph),
+                cornerRadius = CornerRadius(1.2f * s, 1.2f * s)
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawJumpRopeArc(
+    leftHand: Offset,
+    rightHand: Offset,
+    ropePhase: Float,
+    s: Float,
+    front: Boolean
+) {
+    // 0 -> 0.5 tali mengayun lewat bawah kaki; 0.5 -> 1.0 mengayun lewat atas kepala
+    val swing = sin(ropePhase * 2f * PI.toFloat())
+    val midX = (leftHand.x + rightHand.x) * 0.5f
+    val apexY = (leftHand.y + rightHand.y) * 0.5f + swing * 52f * s
+    val path = Path().apply {
+        moveTo(leftHand.x, leftHand.y)
+        quadraticTo(midX, apexY, rightHand.x, rightHand.y)
+    }
+    drawPath(
+        path = path,
+        color = if (front) Color(0xCC9B85FF) else Color(0x559B85FF),
+        style = Stroke(width = 2.1f * s, cap = StrokeCap.Round)
+    )
+}
+
+private fun DrawScope.drawMotionArrow(
+    from: Offset,
+    to: Offset,
+    bidirectional: Boolean,
+    s: Float
+) {
+    drawLine(
+        color = ArrowGuideColor,
+        start = from,
+        end = to,
+        strokeWidth = 1.6f * s,
+        cap = StrokeCap.Round,
+        pathEffect = ArrowDashEffect
+    )
+    drawArrowHead(from, to, s)
+    if (bidirectional) {
+        drawArrowHead(to, from, s)
+    }
+}
+
+private fun DrawScope.drawArrowHead(tail: Offset, tip: Offset, s: Float) {
+    val angle = atan2((tip.y - tail.y).toDouble(), (tip.x - tail.x).toDouble())
+    val headLen = 5.2f * s
+    val spread = 0.52
+    val p1 = Offset(
+        tip.x - (headLen * cos(angle - spread)).toFloat(),
+        tip.y - (headLen * sin(angle - spread)).toFloat()
+    )
+    val p2 = Offset(
+        tip.x - (headLen * cos(angle + spread)).toFloat(),
+        tip.y - (headLen * sin(angle + spread)).toFloat()
+    )
+    drawLine(ArrowGuideColor, tip, p1, strokeWidth = 1.7f * s, cap = StrokeCap.Round)
+    drawLine(ArrowGuideColor, tip, p2, strokeWidth = 1.7f * s, cap = StrokeCap.Round)
 }

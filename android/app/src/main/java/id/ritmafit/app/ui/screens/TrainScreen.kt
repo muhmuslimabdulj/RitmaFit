@@ -52,7 +52,9 @@ import id.ritmafit.app.model.MuscleGroup
 import id.ritmafit.app.model.RoutinePreset
 import id.ritmafit.app.model.WorkoutSegment
 import id.ritmafit.app.ui.DashboardMetrics
+import id.ritmafit.app.ui.components.ExerciseMotionData
 import id.ritmafit.app.ui.components.ExercisePoseVisual
+import id.ritmafit.app.ui.components.MotionType
 import id.ritmafit.app.ui.theme.BentoCard
 import id.ritmafit.app.ui.theme.EyebrowText
 import id.ritmafit.app.ui.theme.MetricPill
@@ -318,6 +320,12 @@ fun TrainScreen(
                         val est10 = remember(ex.id, metrics.latestWeight.weightKg) {
                             MetEngine.calculateCalories(ex.met, metrics.latestWeight.weightKg, 600).kcal
                         }
+                        val motionMeta = remember(ex.id) { ExerciseMotionData.metaFor(ex.id) }
+                        val (motionBg, motionFg) = when (motionMeta.type) {
+                            MotionType.ISOMETRIC -> RfColors.GoodSoft to RfColors.Good
+                            MotionType.CONTINUOUS -> RfColors.PurpleSoft to RfColors.VioletText
+                            MotionType.REPETITIVE -> RfColors.OrangeSoft to RfColors.OrangeBright
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -328,12 +336,16 @@ fun TrainScreen(
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            ExercisePoseVisual(ex.id, modifier = Modifier.size(68.dp))
+                            ExercisePoseVisual(ex.id, modifier = Modifier.size(72.dp))
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(ex.name, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = RfColors.TextPrimary)
                                 Spacer(Modifier.height(4.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    MetricPill(motionMeta.type.badge, motionBg, motionFg)
                                     MetricPill("MET ${String.format(java.util.Locale.US, "%.1f", ex.met)}", RfColors.PurpleSoft, Color(0xFFC4B5FD))
                                     Text("~$est10 kkal/10m", style = tabularStyle(11.5f, FontWeight.Normal, RfColors.TextSecondary))
                                     if (ex.unilateral) {

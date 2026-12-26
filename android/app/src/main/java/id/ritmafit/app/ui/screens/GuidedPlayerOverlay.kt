@@ -161,15 +161,26 @@ fun GuidedPlayerOverlay(
             }
         )
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
+        val previewExerciseId = if (seg.phase == "rest") {
+            player.next?.exerciseId ?: seg.exerciseId
+        } else {
+            seg.exerciseId
+        }
         ExercisePoseVisual(
-            exerciseId = seg.exerciseId,
-            modifier = Modifier.size(134.dp)
+            exerciseId = previewExerciseId,
+            modifier = Modifier
+                .fillMaxWidth(0.86f)
+                .height(164.dp),
+            animated = true,
+            paused = player.paused,
+            showMotionBadge = true,
+            showPhaseCaption = seg.phase != "rest"
         )
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
         // Clean countdown ring strictly separated below the pose visual
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(182.dp)) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(168.dp)) {
             Spacer(
                 modifier = Modifier
                     .fillMaxSize()

@@ -78,6 +78,7 @@ import id.ritmafit.app.model.WeightUnit
 import id.ritmafit.app.model.WorkoutSession
 import id.ritmafit.app.ui.ActiveSheet
 import id.ritmafit.app.ui.DashboardMetrics
+import id.ritmafit.app.ui.components.ExerciseMotionData
 import id.ritmafit.app.ui.components.ExercisePoseVisual
 import id.ritmafit.app.ui.components.RouteMiniMap
 import id.ritmafit.app.ui.theme.AvatarCircle
@@ -366,9 +367,29 @@ private fun ExerciseDetailContent(
 ) {
     val calSet = MetEngine.calculateCalories(ex.met, metrics.latestWeight.weightKg, ex.defaultWorkSec)
     val cal10 = MetEngine.calculateCalories(ex.met, metrics.latestWeight.weightKg, 600)
+    val motionMeta = remember(ex.id) { ExerciseMotionData.metaFor(ex.id) }
+    var posePaused by remember(ex.id) { mutableStateOf(false) }
+
     Text(ex.name, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-    Spacer(Modifier.height(12.dp))
-    ExercisePoseVisual(ex.id, modifier = Modifier.fillMaxWidth().height(150.dp))
+    Spacer(Modifier.height(10.dp))
+    ExercisePoseVisual(
+        exerciseId = ex.id,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(216.dp),
+        animated = true,
+        paused = posePaused,
+        showMotionBadge = true,
+        showPhaseCaption = true,
+        onTogglePause = { posePaused = !posePaused }
+    )
+    Spacer(Modifier.height(8.dp))
+    Text(
+        text = motionMeta.guideHint,
+        fontSize = 12.sp,
+        color = RfColors.TextSecondary,
+        lineHeight = 17.sp
+    )
     Spacer(Modifier.height(10.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         MetricPill("MET ${String.format(java.util.Locale.US, "%.1f", ex.met)}", RfColors.PurpleSoft, Color(0xFFC4B5FD))
