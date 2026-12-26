@@ -204,7 +204,8 @@ object RecommendationEngine {
         hasTummyTrimmer: Boolean = false
     ): List<ExercisePick> {
         val allMatching = ExerciseCatalog.exercises.filter { ex ->
-            (categoryFilter == null || ex.category == categoryFilter) &&
+            !ExerciseCatalog.isGeneralSport(ex.id) &&
+                (categoryFilter == null || ex.category == categoryFilter) &&
                 (!preferLowImpact || ex.met <= 6.5)
         }
         val availMatching = allMatching.filter {

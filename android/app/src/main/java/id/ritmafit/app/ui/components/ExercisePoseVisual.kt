@@ -73,7 +73,7 @@ private val DumbbellPlateColor = Color(0xFFFF6A1A)
 private val DumbbellPlateRim = Color(0xFF3A243B)
 
 /**
- * Visualisasi figur manusia proporsional (bukan stickman kawat) untuk 28 gerakan inti RitmaFit.
+ * Visualisasi figur manusia proporsional (bukan stickman kawat) untuk 40 gerakan inti RitmaFit.
  *
  * - Di katalog (animated = false): statis, super ringan, tetap 60–120 fps saat scroll.
  * - Di Detail Gerakan & Player (animated = true): bergerak halus 60 fps sesuai fase gerakan asli,
@@ -229,35 +229,75 @@ private fun DrawScope.drawProportionalHuman(
     fun pt(o: Offset) = Offset(ox + o.x * s, oy + o.y * s)
     fun pt(x: Float, y: Float) = Offset(ox + x * s, oy + y * s)
 
-    // 1. Lantai / matras + bayangan lembut
-    drawOval(
-        color = Color(0x287C5CFF),
-        topLeft = pt(18f, 99f),
-        size = Size(84f * s, 9.5f * s)
-    )
-    drawLine(
-        color = Color(0x26FFFFFF),
-        start = pt(12f, 104f),
-        end = pt(108f, 104f),
-        strokeWidth = 1.4f * s,
-        cap = StrokeCap.Round
-    )
+    // 1. Lantai / matras + bayangan lembut (atau permukaan air saat berenang)
+    if (pose.prop == PoseProp.WATER_WAVES) {
+        drawWaterWaves(pose.ropePhase, s, ox, oy, frontLayer = false)
+    } else {
+        drawOval(
+            color = Color(0x287C5CFF),
+            topLeft = pt(18f, 99f),
+            size = Size(84f * s, 9.5f * s)
+        )
+        drawLine(
+            color = Color(0x26FFFFFF),
+            start = pt(12f, 104f),
+            end = pt(108f, 104f),
+            strokeWidth = 1.4f * s,
+            cap = StrokeCap.Round
+        )
+    }
 
-    // 2. Properti latar belakang (Incline bench)
-    if (pose.prop == PoseProp.INCLINE_BENCH) {
-        drawRoundRect(
-            color = Color(0x367C5CFF),
-            topLeft = pt(79f, 75f),
-            size = Size(26f * s, 29f * s),
-            cornerRadius = CornerRadius(4f * s, 4f * s)
-        )
-        drawRoundRect(
-            color = Color(0x999B85FF),
-            topLeft = pt(79f, 75f),
-            size = Size(26f * s, 29f * s),
-            cornerRadius = CornerRadius(4f * s, 4f * s),
-            style = Stroke(width = 1.6f * s)
-        )
+    // 2. Properti latar belakang (Incline bench, Chair bench, Wall, Bike)
+    when (pose.prop) {
+        PoseProp.INCLINE_BENCH -> {
+            drawRoundRect(
+                color = Color(0x367C5CFF),
+                topLeft = pt(79f, 75f),
+                size = Size(26f * s, 29f * s),
+                cornerRadius = CornerRadius(4f * s, 4f * s)
+            )
+            drawRoundRect(
+                color = Color(0x999B85FF),
+                topLeft = pt(79f, 75f),
+                size = Size(26f * s, 29f * s),
+                cornerRadius = CornerRadius(4f * s, 4f * s),
+                style = Stroke(width = 1.6f * s)
+            )
+        }
+        PoseProp.CHAIR_BENCH_LEFT -> {
+            drawRoundRect(
+                color = Color(0x367C5CFF),
+                topLeft = pt(12f, 71f),
+                size = Size(28f * s, 33f * s),
+                cornerRadius = CornerRadius(4f * s, 4f * s)
+            )
+            drawRoundRect(
+                color = Color(0x999B85FF),
+                topLeft = pt(12f, 71f),
+                size = Size(28f * s, 33f * s),
+                cornerRadius = CornerRadius(4f * s, 4f * s),
+                style = Stroke(width = 1.6f * s)
+            )
+        }
+        PoseProp.WALL -> {
+            drawRoundRect(
+                color = Color(0x2C7C5CFF),
+                topLeft = pt(17f, 18f),
+                size = Size(14f * s, 86f * s),
+                cornerRadius = CornerRadius(3f * s, 3f * s)
+            )
+            drawLine(
+                color = Color(0xAA9B85FF),
+                start = pt(31f, 18f),
+                end = pt(31f, 104f),
+                strokeWidth = 2.0f * s,
+                cap = StrokeCap.Round
+            )
+        }
+        PoseProp.BIKE -> {
+            drawBicycle(pose.ropePhase, s, ox, oy)
+        }
+        else -> Unit
     }
 
     // 3. Panah panduan arah gerak (hanya saat ukuran besar / animasi)
@@ -383,6 +423,15 @@ private fun DrawScope.drawProportionalHuman(
             if (pose.ropePhase < 0.5f) {
                 drawJumpRopeArc(pt(pose.backHand), pt(pose.frontHand), pose.ropePhase, s, front = true)
             }
+        }
+        PoseProp.RACKET -> {
+            drawBadmintonRacket(pt(pose.frontElbow), pt(pose.frontHand), s)
+        }
+        PoseProp.BALL -> {
+            drawSoccerBall(pose.frontFoot, s, ox, oy)
+        }
+        PoseProp.WATER_WAVES -> {
+            drawWaterWaves(pose.ropePhase, s, ox, oy, frontLayer = true)
         }
         else -> Unit
     }
@@ -645,4 +694,133 @@ private fun DrawScope.drawArrowHead(tail: Offset, tip: Offset, s: Float) {
     )
     drawLine(ArrowGuideColor, tip, p1, strokeWidth = 1.7f * s, cap = StrokeCap.Round)
     drawLine(ArrowGuideColor, tip, p2, strokeWidth = 1.7f * s, cap = StrokeCap.Round)
+}
+
+private fun DrawScope.drawBicycle(phase01: Float, s: Float, ox: Float, oy: Float) {
+    fun pt(x: Float, y: Float) = Offset(ox + x * s, oy + y * s)
+    val rearHub = pt(34f, 88f)
+    val frontHub = pt(88f, 88f)
+    val crank = pt(58f, 84f)
+    val saddle = pt(44f, 64f)
+    val headTube = pt(79f, 58f)
+    val handlebar = pt(84f, 50f)
+    val wheelR = 14.5f * s
+
+    val tireColor = Color(0xAA9EA7C2)
+    val spokeColor = Color(0x449B85FF)
+    val frameColor = Color(0xCC9B85FF)
+
+    // Roda belakang & depan + jari-jari berputar sesuai kayuhan
+    val spin = phase01 * 2f * PI.toFloat()
+    listOf(rearHub, frontHub).forEach { hub ->
+        drawCircle(color = Color(0x220A0C12), radius = wheelR, center = hub)
+        drawCircle(color = tireColor, radius = wheelR, center = hub, style = Stroke(width = 2.2f * s))
+        for (i in 0 until 4) {
+            val a = spin + i * (PI.toFloat() / 2f)
+            drawLine(
+                color = spokeColor,
+                start = Offset(hub.x + cos(a) * wheelR * 0.9f, hub.y + sin(a) * wheelR * 0.9f),
+                end = Offset(hub.x - cos(a) * wheelR * 0.9f, hub.y - sin(a) * wheelR * 0.9f),
+                strokeWidth = 1.0f * s
+            )
+        }
+        drawCircle(color = frameColor, radius = 2.2f * s, center = hub)
+    }
+
+    // Rangka sepeda
+    drawLine(frameColor, rearHub, crank, strokeWidth = 2.1f * s, cap = StrokeCap.Round)
+    drawLine(frameColor, rearHub, saddle, strokeWidth = 2.0f * s, cap = StrokeCap.Round)
+    drawLine(frameColor, saddle, crank, strokeWidth = 2.2f * s, cap = StrokeCap.Round)
+    drawLine(frameColor, saddle, headTube, strokeWidth = 2.2f * s, cap = StrokeCap.Round)
+    drawLine(frameColor, crank, headTube, strokeWidth = 2.2f * s, cap = StrokeCap.Round)
+    drawLine(frameColor, headTube, frontHub, strokeWidth = 2.0f * s, cap = StrokeCap.Round)
+    drawLine(frameColor, headTube, handlebar, strokeWidth = 2.2f * s, cap = StrokeCap.Round)
+    // Sadel & stang
+    drawLine(ActiveMuscleColor, pt(39f, 64f), pt(49f, 64f), strokeWidth = 2.8f * s, cap = StrokeCap.Round)
+    drawLine(ActiveMuscleColor, pt(81f, 50f), pt(88f, 50f), strokeWidth = 2.6f * s, cap = StrokeCap.Round)
+    drawCircle(color = ActiveMuscleColor, radius = 2.6f * s, center = crank)
+}
+
+private fun DrawScope.drawWaterWaves(phase01: Float, s: Float, ox: Float, oy: Float, frontLayer: Boolean) {
+    val shift = phase01 * 2f * PI.toFloat()
+    val rows = if (frontLayer) listOf(76f to 0.55f, 88f to 0.42f) else listOf(69f to 0.34f, 82f to 0.25f)
+    rows.forEachIndexed { idx, (baseY, alpha) ->
+        val path = Path()
+        val steps = 16
+        for (i in 0..steps) {
+            val x = 10f + (100f * i / steps)
+            val y = baseY + sin(shift + i * 0.85f + idx * 1.4f) * 2.4f
+            val px = ox + x * s
+            val py = oy + y * s
+            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        drawPath(
+            path = path,
+            color = Color(0xFF38BDF8).copy(alpha = alpha),
+            style = Stroke(width = if (frontLayer) 2.2f * s else 1.7f * s, cap = StrokeCap.Round)
+        )
+    }
+}
+
+private fun DrawScope.drawBadmintonRacket(elbow: Offset, hand: Offset, s: Float) {
+    val dx = hand.x - elbow.x
+    val dy = hand.y - elbow.y
+    val dist = hypot(dx, dy).coerceAtLeast(1f)
+    val ux = dx / dist
+    val uy = dy / dist
+    val shaftEnd = Offset(hand.x + ux * 10.5f * s, hand.y + uy * 10.5f * s)
+    val headCenter = Offset(hand.x + ux * 16.5f * s, hand.y + uy * 16.5f * s)
+    val headR = 5.6f * s
+
+    drawLine(
+        color = Color(0xFFD5DCEF),
+        start = hand,
+        end = shaftEnd,
+        strokeWidth = 1.9f * s,
+        cap = StrokeCap.Round
+    )
+    drawCircle(
+        color = Color(0x249B85FF),
+        radius = headR,
+        center = headCenter
+    )
+    drawCircle(
+        color = ActiveMuscleColor,
+        radius = headR,
+        center = headCenter,
+        style = Stroke(width = 1.8f * s)
+    )
+    // Senar raket tipis
+    drawLine(
+        color = Color(0x66FFFFFF),
+        start = Offset(headCenter.x - headR * 0.7f, headCenter.y),
+        end = Offset(headCenter.x + headR * 0.7f, headCenter.y),
+        strokeWidth = 0.8f * s
+    )
+    drawLine(
+        color = Color(0x66FFFFFF),
+        start = Offset(headCenter.x, headCenter.y - headR * 0.7f),
+        end = Offset(headCenter.x, headCenter.y + headR * 0.7f),
+        strokeWidth = 0.8f * s
+    )
+}
+
+private fun DrawScope.drawSoccerBall(frontFoot: Offset, s: Float, ox: Float, oy: Float) {
+    val kickProgress = ((frontFoot.x - 54f) / 28f).coerceIn(0f, 1f)
+    val cx = ox + (89f + kickProgress * 12f) * s
+    val cy = oy + (97.5f - kickProgress * 5.5f) * s
+    val r = 6.2f * s
+    val center = Offset(cx, cy)
+
+    drawCircle(color = Color(0xFFF3F5FC), radius = r, center = center)
+    drawCircle(color = Color(0xFF2B3148), radius = r * 0.34f, center = center)
+    drawCircle(color = Color(0xFF2B3148), radius = r * 0.22f, center = Offset(cx + r * 0.58f, cy - r * 0.38f))
+    drawCircle(color = Color(0xFF2B3148), radius = r * 0.22f, center = Offset(cx - r * 0.56f, cy - r * 0.32f))
+    drawCircle(color = Color(0xFF2B3148), radius = r * 0.22f, center = Offset(cx + r * 0.2f, cy + r * 0.66f))
+    drawCircle(
+        color = ActiveMuscleColor.copy(alpha = 0.85f),
+        radius = r,
+        center = center,
+        style = Stroke(width = 1.3f * s)
+    )
 }

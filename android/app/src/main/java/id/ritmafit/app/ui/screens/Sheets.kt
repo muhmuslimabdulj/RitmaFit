@@ -113,6 +113,7 @@ fun RitmaFitBottomSheetHost(
     onSaveWaist: (WaistLog?, Double, String, String) -> Unit,
     onDeleteWaist: (WaistLog) -> Unit,
     onStartExercise: (ExerciseDef) -> Unit,
+    onLogManualExercise: (ExerciseDef) -> Unit,
     onStartCustomSession: (String, String, String?, List<SessionTimelineStep>) -> Unit,
     onSaveManualWorkout: (WorkoutSession?, String, String, String, Int, Double, Int, Int?, String) -> Unit,
     onSaveWorkoutFeedback: (WorkoutSession, Int, String) -> Unit,
@@ -163,13 +164,14 @@ fun RitmaFitBottomSheetHost(
                     onSaveMeal, onSaveParsedMeals, onDeleteMeal, onSaveFavoriteMeal, onDeleteFavoriteMeal
                 )
                 is ActiveSheet.WaistEditor -> WaistEditorSheetContent(sheet.existing, metrics, onSaveWaist, onDeleteWaist)
-                is ActiveSheet.ExerciseDetail -> ExerciseDetailContent(sheet.exercise, metrics, onStartExercise)
+                is ActiveSheet.ExerciseDetail -> ExerciseDetailContent(sheet.exercise, metrics, onStartExercise, onLogManualExercise)
                 is ActiveSheet.SessionPreview -> SessionPreviewSheetContent(
                     sheet, metrics, settings, onUpdateSettings, onStartCustomSession
                 )
                 is ActiveSheet.ManualWorkout -> ManualWorkoutContent(
                     existing = sheet.existing,
                     runOnly = sheet.runOnly,
+                    initialExerciseId = sheet.initialExerciseId,
                     suggestedDurationMin = sheet.suggestedDurationMin,
                     suggestedDistanceKm = sheet.suggestedDistanceKm,
                     metrics = metrics,
@@ -363,8 +365,10 @@ private fun WeightEditorSheetContent(
 private fun ExerciseDetailContent(
     ex: ExerciseDef,
     metrics: DashboardMetrics,
-    onStart: (ExerciseDef) -> Unit
+    onStart: (ExerciseDef) -> Unit,
+    onLogManual: (ExerciseDef) -> Unit
 ) {
+    val isGeneralSport = remember(ex.id) { ExerciseCatalog.isGeneralSport(ex.id) }
     val calSet = MetEngine.calculateCalories(ex.met, metrics.latestWeight.weightKg, ex.defaultWorkSec)
     val cal10 = MetEngine.calculateCalories(ex.met, metrics.latestWeight.weightKg, 600)
     val motionMeta = remember(ex.id) { ExerciseMotionData.metaFor(ex.id) }
@@ -395,6 +399,7 @@ private fun ExerciseDetailContent(
         MetricPill("MET ${String.format(java.util.Locale.US, "%.1f", ex.met)}", RfColors.PurpleSoft, Color(0xFFC4B5FD))
         MetricPill("~${cal10.kcal} kkal / 10 mnt", RfColors.OrangeSoft, RfColors.OrangeBright)
         MetricPill(ex.difficulty)
+        if (isGeneralSport) MetricPill("Olahraga Umum", RfColors.PurpleSoft, RfColors.VioletText)
         if (ex.unilateral) MetricPill("Ganti Sisi Kiri/Kanan", RfColors.GoodSoft, RfColors.Good)
     }
     Spacer(Modifier.height(10.dp))
@@ -407,13 +412,26 @@ private fun ExerciseDetailContent(
         Text("${idx + 1}. $step", fontSize = 13.sp, color = RfColors.TextPrimary, lineHeight = 19.sp)
     }
     Spacer(Modifier.height(10.dp))
-    FormulaBox("Cue: ${ex.cue}\nMET: ${calSet.formula} ≈ ${calSet.kcal} kkal/set (${ex.defaultWorkSec} dtk)")
+    val unitLabel = if (isGeneralSport) {
+        "${ex.defaultWorkSec / 60} menit"
+    } else {
+        "${ex.defaultWorkSec} dtk"
+    }
+    FormulaBox("Cue: ${ex.cue}\nMET: ${calSet.formula} ≈ ${calSet.kcal} kkal ($unitLabel)")
     Spacer(Modifier.height(14.dp))
-    PrimaryOrangeButton(
-        text = "Mulai Latihan (3 Set)",
-        onClick = { onStart(ex) },
-        leadingIcon = { Icon(Icons.Rounded.PlayArrow, null, tint = Color.White) }
-    )
+    if (isGeneralSport) {
+        PrimaryOrangeButton(
+            text = "Catat Sesi ${ex.name}",
+            onClick = { onLogManual(ex) },
+            modifier = Modifier.testTag("log_general_sport_button")
+        )
+    } else {
+        PrimaryOrangeButton(
+            text = "Mulai Latihan (3 Set)",
+            onClick = { onStart(ex) },
+            leadingIcon = { Icon(Icons.Rounded.PlayArrow, null, tint = Color.White) }
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -421,6 +439,7 @@ private fun ExerciseDetailContent(
 private fun ManualWorkoutContent(
     existing: WorkoutSession?,
     runOnly: Boolean,
+    initialExerciseId: String?,
     suggestedDurationMin: Int?,
     suggestedDistanceKm: Double?,
     metrics: DashboardMetrics,
@@ -428,13 +447,14 @@ private fun ManualWorkoutContent(
     onDelete: (WorkoutSession) -> Unit
 ) {
     val dUnit = metrics.profile.distanceUnit
-    var exId by remember(existing?.id, runOnly) {
+    var exId by remember(existing?.id, runOnly, initialExerciseId) {
         mutableStateOf(
-            existing?.exerciseId ?: if (runOnly) "jogging-lari" else "push-up"
+            existing?.exerciseId ?: initialExerciseId ?: if (runOnly) "jogging-lari" else "push-up"
         )
     }
     val selectedEx = remember(exId) { ExerciseCatalog.findById(exId) ?: ExerciseCatalog.exercises.first() }
-    val supportsDistance = runOnly || selectedEx.id == "jogging-lari" || selectedEx.id == "brisk-walk"
+    val isRunningActivity = selectedEx.id == "jogging-lari" || selectedEx.id == "brisk-walk"
+    val supportsDistance = runOnly || isRunningActivity || selectedEx.id == "cycling"
 
     fun defaultTitleFor(ex: ExerciseDef): String = when (ex.id) {
         "jogging-lari" -> "Jogging / Lari"
@@ -442,21 +462,22 @@ private fun ManualWorkoutContent(
         else -> ex.name
     }
 
-    fun defaultDurationFor(ex: ExerciseDef): Int = when (ex.id) {
-        "jogging-lari", "brisk-walk" -> suggestedDurationMin ?: 25
+    fun defaultDurationFor(ex: ExerciseDef): Int = when {
+        ex.id == "jogging-lari" || ex.id == "brisk-walk" -> suggestedDurationMin ?: 25
+        ExerciseCatalog.isGeneralSport(ex.id) -> suggestedDurationMin ?: 30
         else -> 10
     }
 
-    var title by remember(existing?.id, runOnly) {
+    var title by remember(existing?.id, runOnly, initialExerciseId) {
         mutableStateOf(existing?.title ?: defaultTitleFor(selectedEx))
     }
     var userEditedTitle by remember(existing?.id) { mutableStateOf(existing != null) }
     var dateKey by remember(existing?.id) { mutableStateOf(existing?.dateKey ?: metrics.todayKey) }
-    var durMin by remember(existing?.id, runOnly) {
+    var durMin by remember(existing?.id, runOnly, initialExerciseId) {
         mutableStateOf(((existing?.durationSec ?: (defaultDurationFor(selectedEx) * 60)) / 60).toString())
     }
     var userEditedDur by remember(existing?.id) { mutableStateOf(existing != null) }
-    var dist by remember(existing?.id, runOnly) {
+    var dist by remember(existing?.id, runOnly, initialExerciseId) {
         val initKm = existing?.distanceKm?.takeIf { it > 0.0 } ?: if (runOnly) suggestedDistanceKm else null
         mutableStateOf(
             if (initKm != null && initKm > 0.0) {
@@ -476,7 +497,7 @@ private fun ManualWorkoutContent(
     val parsedHrOverride = hrOverride.trim().toIntOrNull()
     val liveEstimateKcal = remember(selectedEx.id, parsedDurMin, parsedDistKm, parsedHrOverride, metrics.latestWeight.weightKg) {
         val durSec = parsedDurMin * 60
-        if (parsedDistKm > 0.0 && parsedHrOverride == null) {
+        if (isRunningActivity && parsedDistKm > 0.0 && parsedHrOverride == null) {
             MetEngine.estimateRunCalories(parsedDistKm, durSec, metrics.latestWeight.weightKg).kcal
         } else {
             MetEngine.calculateCalories(selectedEx.met, metrics.latestWeight.weightKg, durSec, parsedHrOverride).kcal
@@ -540,7 +561,7 @@ private fun ManualWorkoutContent(
                             exId = ex.id
                             if (!userEditedTitle) title = defaultTitleFor(ex)
                             if (!userEditedDur) durMin = defaultDurationFor(ex).toString()
-                            if (ex.id != "jogging-lari" && ex.id != "brisk-walk") dist = ""
+                            if (ex.id != "jogging-lari" && ex.id != "brisk-walk" && ex.id != "cycling") dist = ""
                             exMenu = false
                         }
                     )

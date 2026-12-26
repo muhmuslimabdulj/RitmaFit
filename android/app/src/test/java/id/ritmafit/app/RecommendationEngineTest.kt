@@ -356,4 +356,48 @@ class RecommendationEngineTest {
         assertEquals("Latihan Core & Postur", ExerciseCatalog.adaptedPresetTitle(corePreset, false, false, false))
         assertEquals("Core & Tummy Trimmer", ExerciseCatalog.adaptedPresetTitle(corePreset, false, false, true))
     }
+
+    @Test
+    fun allFortyExercisesHaveValidMotionAndSmartEquipmentSwaps() {
+        assertEquals(40, ExerciseCatalog.exercises.size)
+        val ids = ExerciseCatalog.exercises.map { it.id }.toSet()
+        assertEquals(40, ids.size)
+
+        // Every exercise must have explicit motion metadata (non-blank phase labels & hint) and finite pose coordinates
+        ExerciseCatalog.exercises.forEach { ex ->
+            val meta = id.ritmafit.app.ui.components.ExerciseMotionData.metaFor(ex.id)
+            assertTrue("Expected phaseA for ${ex.id}", meta.phaseA.isNotBlank())
+            assertTrue("Expected phaseB for ${ex.id}", meta.phaseB.isNotBlank())
+            assertTrue("Expected guideHint for ${ex.id}", meta.guideHint.isNotBlank())
+
+            listOf(0f, 0.25f, 0.5f, 0.75f, 0.99f).forEach { p ->
+                val pose = id.ritmafit.app.ui.components.ExerciseMotionData.evaluatePose(ex.id, p)
+                assertTrue("Head X finite for ${ex.id}", pose.head.x.isFinite())
+                assertTrue("Head Y finite for ${ex.id}", pose.head.y.isFinite())
+                assertTrue("FrontHand X finite for ${ex.id}", pose.frontHand.x.isFinite())
+                assertTrue("FrontFoot Y finite for ${ex.id}", pose.frontFoot.y.isFinite())
+            }
+        }
+
+        // Smart bodyweight replacements should map to our new calisthenics movements
+        val shoulderRep = ExerciseCatalog.findSmartReplacement(
+            ex = ExerciseCatalog.findById("dumbbell-shoulder-press")!!,
+            hasDumbbell = false, hasJumpRope = false, hasTummyTrimmer = false
+        )
+        assertEquals("pike-push-up", shoulderRep.id)
+
+        val tricepRep = ExerciseCatalog.findSmartReplacement(
+            ex = ExerciseCatalog.findById("dumbbell-tricep-extension")!!,
+            hasDumbbell = false, hasJumpRope = false, hasTummyTrimmer = false
+        )
+        assertEquals("chair-tricep-dip", tricepRep.id)
+
+        // General sports must not appear in indoor auto-swap alternatives or preset steps
+        val alts = ExerciseCatalog.sortedAlternativesFor("bodyweight-squat", false, false, false)
+        assertTrue(alts.none { ExerciseCatalog.isGeneralSport(it.id) })
+
+        val mobilityPreset = ExerciseCatalog.findPreset("preset-mobility-10")
+        assertTrue(mobilityPreset.steps.any { it.exerciseId == "childs-pose" })
+        assertTrue(mobilityPreset.steps.any { it.exerciseId == "bird-dog" })
+    }
 }

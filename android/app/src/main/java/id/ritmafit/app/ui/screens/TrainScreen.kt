@@ -70,6 +70,7 @@ private val TrainFilterOptions = listOf(
     "kardio" to "Kardio",
     "kekuatan" to "Kekuatan",
     "mobilitas" to "Mobilitas",
+    "olahraga" to "Olahraga Umum",
     "hujan" to "Indoor Hujan"
 )
 
@@ -103,6 +104,7 @@ fun TrainScreen(
                 "kekuatan" -> ex.category == ExerciseCategory.KEKUATAN
                 "mobilitas" -> ex.category == ExerciseCategory.MOBILITAS
                 "dumbbell" -> ex.id.startsWith("dumbbell-") || ex.equipment.contains("dumbbell", ignoreCase = true)
+                "olahraga" -> ExerciseCatalog.isGeneralSport(ex.id)
                 "hujan" -> ex.rainyDay
                 else -> true
             }
@@ -284,7 +286,7 @@ fun TrainScreen(
                         value = searchQuery,
                         onValueChange = onSearchChange,
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Cari gerakan (Dumbbell, Skipping, Plank…)", color = RfColors.TextMuted, fontSize = 13.5.sp) },
+                        placeholder = { Text("Cari gerakan (Squat, Plank, Sepeda, Badminton…)", color = RfColors.TextMuted, fontSize = 13.5.sp) },
                         leadingIcon = { Icon(Icons.Rounded.Search, null, tint = RfColors.TextMuted) },
                         singleLine = true,
                         shape = RoundedCornerShape(15.dp),

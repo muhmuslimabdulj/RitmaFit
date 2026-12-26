@@ -553,6 +553,237 @@ object ExerciseCatalog {
                 "Luruskan kembali ke atas dengan kontrol."
             ),
             cue = "Jaga siku tetap dekat ke sisi kepala."
+        ),
+        // ==================== MOBILITAS & PEREGANGAN TAMBAHAN ====================
+        ExerciseDef(
+            id = "childs-pose",
+            name = "Child's Pose",
+            category = ExerciseCategory.MOBILITAS,
+            met = 2.0,
+            metNote = "Compendium 02101 — peregangan restoratif punggung & bahu",
+            indoor = true, rainyDay = true, unilateral = false,
+            defaultWorkSec = 50, defaultRestSec = 10,
+            primaryMuscles = listOf(MuscleGroup.PUNGGUNG, MuscleGroup.BAHU),
+            secondaryMuscles = listOf(MuscleGroup.GLUTE),
+            equipment = "Matras",
+            difficulty = "Pemula",
+            steps = listOf(
+                "Berlutut di matras lalu turunkan bokong mendekati tumit.",
+                "Panjangkan kedua lengan lurus ke depan dan istirahatkan dahi di lantai.",
+                "Tarik napas dalam perlahan untuk melemaskan punggung bawah & bahu."
+            ),
+            cue = "Rilekskan bahu dan leher, rasakan punggung bawah memanjang."
+        ),
+        ExerciseDef(
+            id = "bird-dog",
+            name = "Bird-Dog",
+            category = ExerciseCategory.MOBILITAS,
+            met = 3.0,
+            metNote = "Stabilitas tulang belakang & aktivasi core lembut",
+            indoor = true, rainyDay = true, unilateral = false,
+            defaultWorkSec = 45, defaultRestSec = 15,
+            primaryMuscles = listOf(MuscleGroup.CORE, MuscleGroup.PUNGGUNG),
+            secondaryMuscles = listOf(MuscleGroup.GLUTE, MuscleGroup.BAHU),
+            equipment = "Matras",
+            difficulty = "Pemula",
+            steps = listOf(
+                "Mulai dari posisi merangkak (tangan sejajar bahu, lutut sejajar pinggul).",
+                "Luruskan lengan kanan ke depan bersamaan dengan kaki kiri ke belakang.",
+                "Tahan 1 detik tanpa memiringkan pinggul, kembali ke tengah, lalu ganti sisi."
+            ),
+            cue = "Bayangkan ada gelas air di punggungmu agar pinggul tetap rata."
+        ),
+        ExerciseDef(
+            id = "standing-hamstring-stretch",
+            name = "Standing Hamstring Stretch",
+            category = ExerciseCategory.MOBILITAS,
+            met = 2.3,
+            metNote = "Peregangan paha belakang & betis ramah sendi",
+            indoor = true, rainyDay = true, unilateral = true,
+            defaultWorkSec = 35, defaultRestSec = 10,
+            primaryMuscles = listOf(MuscleGroup.PAHA, MuscleGroup.BETIS),
+            secondaryMuscles = listOf(MuscleGroup.PUNGGUNG),
+            equipment = "Tanpa alat",
+            difficulty = "Pemula",
+            steps = listOf(
+                "Berdiri tegak lalu langkahkan satu tumit ke depan dengan kaki lurus dan jari mengarah ke atas.",
+                "Tekuk sedikit lutut kaki tumpuan sambil condongkan tubuh ke depan dari pinggul.",
+                "Tahan tarikan lembut di belakang paha sambil bernapas tenang."
+            ),
+            cue = "Jaga punggung tetap rata, jangan memaksa tangan menyentuh lantai."
+        ),
+        ExerciseDef(
+            id = "shoulder-arm-stretch",
+            name = "Peregangan Bahu & Dada",
+            category = ExerciseCategory.MOBILITAS,
+            met = 2.2,
+            metNote = "Pelemasan bahu & dada bagi pekerja duduk lama",
+            indoor = true, rainyDay = true, unilateral = false,
+            defaultWorkSec = 45, defaultRestSec = 10,
+            primaryMuscles = listOf(MuscleGroup.BAHU, MuscleGroup.DADA),
+            secondaryMuscles = listOf(MuscleGroup.LENGAN, MuscleGroup.PUNGGUNG),
+            equipment = "Tanpa alat",
+            difficulty = "Pemula",
+            steps = listOf(
+                "Berdiri atau duduk tegak, rentangkan kedua tangan lebar ke samping sambil membuka dada.",
+                "Tarik tulang belikat perlahan ke belakang lalu bawa lengan menyilang lembut di depan dada.",
+                "Ulangi buka-tutup pelan mengikuti ritme napas tanpa menyentak."
+            ),
+            cue = "Jauhkan bahu dari telinga, fokus membuka area dada depan."
+        ),
+        // ==================== KEKUATAN TANPA ALAT TAMBAHAN ====================
+        ExerciseDef(
+            id = "chair-tricep-dip",
+            name = "Chair Tricep Dip",
+            category = ExerciseCategory.KEKUATAN,
+            met = 4.5,
+            metNote = "Kekuatan lengan belakang & dada pakai kursi kokoh",
+            indoor = true, rainyDay = true, unilateral = false,
+            defaultWorkSec = 35, defaultRestSec = 25,
+            primaryMuscles = listOf(MuscleGroup.LENGAN, MuscleGroup.DADA),
+            secondaryMuscles = listOf(MuscleGroup.BAHU),
+            equipment = "Kursi kokoh / tepi tempat tidur",
+            difficulty = "Pemula",
+            steps = listOf(
+                "Letakkan kedua telapak tangan di tepi kursi kokoh, jari menghadap ke depan, lutut ditekuk.",
+                "Turunkan pinggul perlahan di dekat tepi kursi hingga siku menekuk sekitar 90°.",
+                "Dorong kembali naik menggunakan otot belakang lengan (tricep)."
+            ),
+            cue = "Jaga punggung dekat dengan kursi, jangan biarkan bahu naik ke telinga."
+        ),
+        ExerciseDef(
+            id = "pike-push-up",
+            name = "Pike Push-Up",
+            category = ExerciseCategory.KEKUATAN,
+            met = 5.0,
+            metNote = "Penguatan bahu & tricep tanpa dumbbell",
+            indoor = true, rainyDay = true, unilateral = false,
+            defaultWorkSec = 35, defaultRestSec = 25,
+            primaryMuscles = listOf(MuscleGroup.BAHU, MuscleGroup.LENGAN),
+            secondaryMuscles = listOf(MuscleGroup.DADA, MuscleGroup.CORE),
+            equipment = "Tanpa alat",
+            difficulty = "Menengah",
+            steps = listOf(
+                "Dari posisi push-up, angkat pinggul tinggi ke atas membentuk huruf V terbalik.",
+                "Tekuk siku untuk menurunkan bagian atas kepala mendekati lantai di antara kedua tangan.",
+                "Dorong kembali ke atas hingga lengan lurus."
+            ),
+            cue = "Arahkan pandangan ke kaki dan tekuk siku sedikit ke belakang."
+        ),
+        ExerciseDef(
+            id = "wall-sit",
+            name = "Wall Sit",
+            category = ExerciseCategory.KEKUATAN,
+            met = 3.8,
+            metNote = "Isometrik paha depan ramah lutut",
+            indoor = true, rainyDay = true, unilateral = false,
+            defaultWorkSec = 40, defaultRestSec = 25,
+            primaryMuscles = listOf(MuscleGroup.PAHA, MuscleGroup.GLUTE),
+            secondaryMuscles = listOf(MuscleGroup.BETIS, MuscleGroup.CORE),
+            equipment = "Dinding kokoh",
+            difficulty = "Pemula",
+            steps = listOf(
+                "Sandarkan punggung rata ke dinding dengan kaki melangkah maju sekitar 45 cm.",
+                "Turunkan badan hingga lutut menekuk mendekati 90° seperti duduk di kursi tak terlihat.",
+                "Tahan posisi sambil menekan tumit kuat ke lantai dan bernapas teratur."
+            ),
+            cue = "Jaga lutut sejajar di atas pergelangan kaki, jangan bertumpu di paha."
+        ),
+        ExerciseDef(
+            id = "standing-calf-raise",
+            name = "Standing Calf Raise",
+            category = ExerciseCategory.KEKUATAN,
+            met = 3.5,
+            metNote = "Penguatan otot betis & stabilitas pergelangan kaki",
+            indoor = true, rainyDay = true, unilateral = false,
+            defaultWorkSec = 45, defaultRestSec = 15,
+            primaryMuscles = listOf(MuscleGroup.BETIS),
+            secondaryMuscles = listOf(MuscleGroup.PAHA),
+            equipment = "Tanpa alat",
+            difficulty = "Pemula",
+            steps = listOf(
+                "Berdiri tegak dengan kaki selebar pinggul (boleh berpegangan ringan ke dinding).",
+                "Angkat tumit setinggi mungkin bertumpu di ujung kaki dan tahan 1 detik di puncak.",
+                "Turunkan tumit perlahan ke lantai tanpa menghentak."
+            ),
+            cue = "Naik penuh dengan kontrol dan rasakan kontraksi kuat di betis."
+        ),
+        // ==================== OLAHRAGA UMUM (CATAT MANUAL & KATALOG) ====================
+        ExerciseDef(
+            id = "cycling",
+            name = "Bersepeda",
+            category = ExerciseCategory.KARDIO,
+            met = 6.8,
+            metNote = "Compendium 01015 — bersepeda santai–moderat (16–19 km/jam)",
+            indoor = false, rainyDay = false, unilateral = false,
+            defaultWorkSec = 1800, defaultRestSec = 0,
+            primaryMuscles = listOf(MuscleGroup.PAHA, MuscleGroup.BETIS),
+            secondaryMuscles = listOf(MuscleGroup.GLUTE, MuscleGroup.CORE),
+            equipment = "Sepeda / sepeda statis",
+            difficulty = "Pemula",
+            steps = listOf(
+                "Atur tinggi sadel agar lutut sedikit menekuk saat pedal di titik terbawah.",
+                "Kayuh dengan irama stabil (cadence nyaman) dan bahu rileks.",
+                "Bisa dicatat bersama jarak tempuh lewat Catat Latihan Manual."
+            ),
+            cue = "Kayuhan ringan dan cepat lebih ramah lutut dibanding gigi terlalu berat."
+        ),
+        ExerciseDef(
+            id = "badminton",
+            name = "Bulu Tangkis (Badminton)",
+            category = ExerciseCategory.KARDIO,
+            met = 5.5,
+            metNote = "Compendium 15030 — permainan bulu tangkis rekreasional/umum",
+            indoor = true, rainyDay = true, unilateral = false,
+            defaultWorkSec = 1800, defaultRestSec = 0,
+            primaryMuscles = listOf(MuscleGroup.PAHA, MuscleGroup.BAHU, MuscleGroup.LENGAN),
+            secondaryMuscles = listOf(MuscleGroup.BETIS, MuscleGroup.CORE),
+            equipment = "Raket & shuttlecock",
+            difficulty = "Pemula",
+            steps = listOf(
+                "Lakukan pemanasan bahu, pergelangan tangan, dan lutut 5 menit sebelum bermain.",
+                "Jaga posisi siap dengan lutut sedikit tekuk untuk langkah cepat ke segala arah.",
+                "Catat total durasi bermain aktif lewat Catat Latihan Manual."
+            ),
+            cue = "Gunakan langkah kaki ringan agar pukulan lebih bertenaga dan minim cedera."
+        ),
+        ExerciseDef(
+            id = "swimming",
+            name = "Berenang",
+            category = ExerciseCategory.KARDIO,
+            met = 7.0,
+            metNote = "Compendium 18310 — berenang gaya bebas/dada tempo moderat",
+            indoor = false, rainyDay = false, unilateral = false,
+            defaultWorkSec = 1800, defaultRestSec = 0,
+            primaryMuscles = listOf(MuscleGroup.PUNGGUNG, MuscleGroup.BAHU, MuscleGroup.LENGAN),
+            secondaryMuscles = listOf(MuscleGroup.CORE, MuscleGroup.PAHA),
+            equipment = "Kolam renang",
+            difficulty = "Pemula",
+            steps = listOf(
+                "Mulai dengan 2–4 lintasan pelan untuk adaptasi napas dan suhu air.",
+                "Jaga tubuh tetap mendatar (streamline) dengan kayuhan lengan panjang & teratur.",
+                "Olahraga low-impact terbaik untuk melatih seluruh tubuh tanpa membebani sendi."
+            ),
+            cue = "Hembuskan napas perlahan di dalam air agar ritme renang tetap tenang."
+        ),
+        ExerciseDef(
+            id = "futsal-soccer",
+            name = "Futsal / Sepak Bola",
+            category = ExerciseCategory.KARDIO,
+            met = 7.5,
+            metNote = "Compendium 15610 — permainan futsal / sepak bola kasual",
+            indoor = true, rainyDay = true, unilateral = false,
+            defaultWorkSec = 1800, defaultRestSec = 0,
+            primaryMuscles = listOf(MuscleGroup.PAHA, MuscleGroup.BETIS),
+            secondaryMuscles = listOf(MuscleGroup.GLUTE, MuscleGroup.CORE),
+            equipment = "Sepatu futsal / bola",
+            difficulty = "Menengah",
+            steps = listOf(
+                "Lakukan pemanasan dinamis pinggul, paha belakang, dan engkel sebelum kick-off.",
+                "Kombinasikan lari pendek, perubahan arah terkontrol, dan peregangan setelah selesai.",
+                "Catat durasi bermain aktif (tanpa jeda duduk panjang) untuk estimasi kalori akurat."
+            ),
+            cue = "Jangan lewatkan pendinginan paha & betis setelah main untuk cegah kram."
         )
     )
 
@@ -623,16 +854,16 @@ object ExerciseCatalog {
             name = "Mobilitas 10 Menit",
             shortName = "Mobilitas 10m",
             badge = "Pemulihan",
-            description = "Pelemasan sendi pinggul, tulang belakang, dan bahu untuk hari istirahat.",
+            description = "Pelemasan sendi pinggul, tulang belakang, paha belakang, dan bahu untuk hari istirahat.",
             category = ExerciseCategory.MOBILITAS,
             rainyDay = true,
             steps = listOf(
-                PresetStep("cat-cow", 60, 10),
-                PresetStep("worlds-greatest-stretch", 50, 15),
-                PresetStep("glute-bridge", 45, 15),
-                PresetStep("dead-bug", 45, 15),
-                PresetStep("superman-hold", 35, 15),
-                PresetStep("cat-cow", 50, 10)
+                PresetStep("cat-cow", 55, 10),
+                PresetStep("bird-dog", 45, 15),
+                PresetStep("worlds-greatest-stretch", 45, 15),
+                PresetStep("standing-hamstring-stretch", 35, 10),
+                PresetStep("shoulder-arm-stretch", 45, 10),
+                PresetStep("childs-pose", 55, 10)
             )
         ),
         RoutinePreset(
@@ -701,6 +932,13 @@ object ExerciseCatalog {
             )
         }
 
+    /** Aktivitas olahraga umum/lapangan (cocok dicatat manual, bukan pengisi sirkuit 45 dtk di kamar). */
+    val generalSportIds: Set<String> = setOf(
+        "jogging-lari", "brisk-walk", "cycling", "badminton", "swimming", "futsal-soccer"
+    )
+
+    fun isGeneralSport(exerciseId: String): Boolean = exerciseId in generalSportIds
+
     /** Mengembalikan kunci alat khusus yang dibutuhkan ("dumbbell", "jump_rope", "tummy_trimmer"), atau null jika tanpa alat. */
     fun requiredEquipmentKey(ex: ExerciseDef): String? = when {
         ex.id.startsWith("dumbbell-") || ex.equipment.contains("dumbbell", ignoreCase = true) -> "dumbbell"
@@ -738,14 +976,18 @@ object ExerciseCatalog {
             "dumbbell-floor-press" to "incline-knee-push-up",
             "dumbbell-bent-over-row" to "superman-hold",
             "dumbbell-rdl" to "glute-bridge",
-            "dumbbell-shoulder-press" to "push-up",
+            "dumbbell-shoulder-press" to "pike-push-up",
             "dumbbell-bicep-curl" to "plank",
-            "dumbbell-tricep-extension" to "incline-knee-push-up"
+            "dumbbell-tricep-extension" to "chair-tricep-dip"
         )
         directMap[ex.id]?.let { byId[it] }?.let { cand ->
             if (isAvailableForEquipment(cand, hasDumbbell, hasJumpRope, hasTummyTrimmer)) return cand
         }
-        val pool = exercises.filter { it.id != ex.id && isAvailableForEquipment(it, hasDumbbell, hasJumpRope, hasTummyTrimmer) }
+        val pool = exercises.filter {
+            it.id != ex.id &&
+                !isGeneralSport(it.id) &&
+                isAvailableForEquipment(it, hasDumbbell, hasJumpRope, hasTummyTrimmer)
+        }
         return pool.maxByOrNull { cand ->
             val overlap = cand.primaryMuscles.count { it in ex.primaryMuscles } * 3 +
                 cand.secondaryMuscles.count { it in ex.primaryMuscles }
@@ -829,7 +1071,7 @@ object ExerciseCatalog {
     ): List<ExerciseDef> {
         val current = byId[currentExId]
         return exercises
-            .filter { it.id != currentExId }
+            .filter { it.id != currentExId && !isGeneralSport(it.id) }
             .sortedByDescending { cand ->
                 val availScore = if (isAvailableForEquipment(cand, hasDumbbell, hasJumpRope, hasTummyTrimmer)) 100 else 0
                 val muscleScore = if (current != null) {

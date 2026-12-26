@@ -465,6 +465,14 @@ class MainActivity : ComponentActivity() {
                             onSaveWaist = viewModel::saveWaist,
                             onDeleteWaist = viewModel::deleteWaist,
                             onStartExercise = viewModel::startSingleExercise,
+                            onLogManualExercise = { ex ->
+                                viewModel.openSheet(
+                                    ActiveSheet.ManualWorkout(
+                                        runOnly = ex.id == "jogging-lari" || ex.id == "brisk-walk",
+                                        initialExerciseId = ex.id
+                                    )
+                                )
+                            },
                             onStartCustomSession = viewModel::startCustomSession,
                             onSaveManualWorkout = viewModel::saveManualWorkout,
                             onSaveWorkoutFeedback = viewModel::saveWorkoutFeedback,

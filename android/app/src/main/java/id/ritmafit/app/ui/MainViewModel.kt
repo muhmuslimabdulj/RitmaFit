@@ -126,6 +126,7 @@ sealed class ActiveSheet {
     data class ManualWorkout(
         val existing: WorkoutSession? = null,
         val runOnly: Boolean = false,
+        val initialExerciseId: String? = null,
         val suggestedDurationMin: Int? = null,
         val suggestedDistanceKm: Double? = null
     ) : ActiveSheet()
@@ -766,7 +767,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val m = _uiState.value.metrics ?: return
         val ex = ExerciseCatalog.findById(exerciseId) ?: ExerciseCatalog.exercises.first()
         val durSec = max(60, durationMin * 60)
-        val cal = if (distanceKm > 0.0 && hrOverrideKcal == null) {
+        val isRunningActivity = ex.id == "jogging-lari" || ex.id == "brisk-walk"
+        val cal = if (isRunningActivity && distanceKm > 0.0 && hrOverrideKcal == null) {
             MetEngine.estimateRunCalories(distanceKm, durSec, m.latestWeight.weightKg)
         } else {
             MetEngine.calculateCalories(ex.met, m.latestWeight.weightKg, durSec, hrOverrideKcal)
@@ -778,7 +780,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             dateKey = dateKey,
             timestampIso = existing?.timestampIso ?: UnitFormatter.combineLocalDateTimeIso(dateKey, UnitFormatter.toLocalTimeStr(UnitFormatter.nowIso())),
             title = title.trim().ifBlank { "Sesi Latihan" },
-            type = if (distanceKm > 0.0) "run" else "workout",
+            type = if (isRunningActivity && distanceKm > 0.0) "run" else "workout",
             category = ex.category.name.lowercase(),
             exerciseId = ex.id,
             durationSec = durSec,

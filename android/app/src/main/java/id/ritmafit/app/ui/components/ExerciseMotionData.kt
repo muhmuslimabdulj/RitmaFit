@@ -33,7 +33,13 @@ enum class PoseProp {
     DUMBBELL_GOBLET,
     JUMP_ROPE,
     AB_WHEEL,
-    INCLINE_BENCH
+    INCLINE_BENCH,
+    CHAIR_BENCH_LEFT,
+    WALL,
+    BIKE,
+    RACKET,
+    WATER_WAVES,
+    BALL
 }
 
 data class MotionArrow(
@@ -249,6 +255,78 @@ object ExerciseMotionData {
             "Luruskan lengan dorong dumbbell ke atas",
             "Tekuk siku turunkan beban ke belakang kepala",
             "Jaga lengan atas tetap dekat telinga."
+        )
+        "childs-pose" -> ExerciseMotionMeta(
+            MotionType.ISOMETRIC, 3400,
+            "Panjangkan tangan ke depan • Tarik napas dalam",
+            "Rilekskan bahu & punggung bawah • Hembuskan",
+            "Pose diam restoratif: biarkan pinggul turun rileks ke tumit."
+        )
+        "bird-dog" -> ExerciseMotionMeta(
+            MotionType.CONTINUOUS, 2600,
+            "Luruskan tangan kanan & kaki kiri sejajar",
+            "Kembali ke tengah lalu ganti sisi berlawanan",
+            "Gerak pelan & stabil, jaga punggung tetap rata."
+        )
+        "standing-hamstring-stretch" -> ExerciseMotionMeta(
+            MotionType.ISOMETRIC, 3200,
+            "Condongkan pinggul ke depan • Tahan tarikan",
+            "Jaga punggung rata & napas tenang",
+            "Pose peregangan diam: rasakan tarikan lembut di paha belakang."
+        )
+        "shoulder-arm-stretch" -> ExerciseMotionMeta(
+            MotionType.REPETITIVE, 2800,
+            "Rentangkan kedua tangan lebar membuka dada",
+            "Silangkan lembut di depan dada lalu ulangi",
+            "Gerak pelan mengikuti napas untuk melepas kaku bahu."
+        )
+        "chair-tricep-dip" -> ExerciseMotionMeta(
+            MotionType.REPETITIVE, 2100,
+            "Turunkan pinggul perlahan tekuk siku ~90°",
+            "Dorong naik menggunakan otot belakang lengan",
+            "Jaga punggung dekat dengan tepi kursi kokoh."
+        )
+        "pike-push-up" -> ExerciseMotionMeta(
+            MotionType.REPETITIVE, 2100,
+            "Turunkan kepala mendekati lantai di antara tangan",
+            "Dorong naik lurus membentuk huruf V terbalik",
+            "Fokus kekuatan bahu tanpa perlu dumbbell."
+        )
+        "wall-sit" -> ExerciseMotionMeta(
+            MotionType.ISOMETRIC, 3200,
+            "Sandarkan punggung rata • Tahan lutut ~90°",
+            "Tekan tumit kuat & napas teratur",
+            "Gerakan diam (isometrik): kuat untuk paha & ramah lutut."
+        )
+        "standing-calf-raise" -> ExerciseMotionMeta(
+            MotionType.REPETITIVE, 1900,
+            "Angkat tumit tinggi bertumpu ujung kaki",
+            "Turunkan tumit perlahan ke lantai",
+            "Tahan sejenak di puncak untuk kontraksi betis maksimal."
+        )
+        "cycling" -> ExerciseMotionMeta(
+            MotionType.CONTINUOUS, 1000,
+            "Kayuh pedal kanan mendorong ke bawah",
+            "Ganti kayuh pedal kiri dengan irama stabil",
+            "Bahu rileks, kayuhan ringan dan ritmis."
+        )
+        "badminton" -> ExerciseMotionMeta(
+            MotionType.CONTINUOUS, 1200,
+            "Ayun raket ke atas untuk pukulan overhead",
+            "Kembali ke posisi siap lutut lentur",
+            "Langkah kaki lincah & ayunan bahu rileks."
+        )
+        "swimming" -> ExerciseMotionMeta(
+            MotionType.CONTINUOUS, 1400,
+            "Kayuh lengan kanan ke depan & tendang kaki",
+            "Ganti kayuhan lengan kiri secara bergantian",
+            "Tubuh lurus streamline di air, minim beban sendi."
+        )
+        "futsal-soccer" -> ExerciseMotionMeta(
+            MotionType.CONTINUOUS, 1050,
+            "Ayun kaki menendang / menggiring bola",
+            "Langkah cepat ganti tumpuan kaki",
+            "Kardio aktif seluruh kaki, jaga pemanasan engkel."
         )
         else -> ExerciseMotionMeta(
             MotionType.REPETITIVE, 2200,
@@ -491,6 +569,78 @@ object ExerciseMotionData {
                 pingPong
             ).copy(
                 arrows = listOf(MotionArrow(Offset(84f, 34f), Offset(84f, 14f), bidirectional = true))
+            )
+
+            "childs-pose" -> childsPoseHold(breath)
+
+            "bird-dog" -> lerpPose(
+                birdDogPose(frontExtends = true),
+                birdDogPose(frontExtends = false),
+                pingPong
+            ).copy(
+                arrows = listOf(
+                    MotionArrow(Offset(84f, 52f), Offset(106f, 52f), bidirectional = true),
+                    MotionArrow(Offset(32f, 58f), Offset(12f, 58f), bidirectional = true)
+                )
+            )
+
+            "standing-hamstring-stretch" -> hamstringStretchHold(breath)
+
+            "shoulder-arm-stretch" -> lerpPose(
+                shoulderStretchCrossPose(),
+                shoulderStretchOpenPose(),
+                pingPong
+            ).copy(
+                arrows = listOf(
+                    MotionArrow(Offset(42f, 42f), Offset(18f, 38f), bidirectional = true),
+                    MotionArrow(Offset(78f, 42f), Offset(102f, 38f), bidirectional = true)
+                )
+            )
+
+            "chair-tricep-dip" -> lerpPose(
+                chairDipTopPose(),
+                chairDipBottomPose(),
+                pingPong
+            ).copy(
+                arrows = listOf(MotionArrow(Offset(62f, 56f), Offset(62f, 84f), bidirectional = true))
+            )
+
+            "pike-push-up" -> lerpPose(
+                pikePushUpTopPose(),
+                pikePushUpBottomPose(),
+                pingPong
+            ).copy(
+                arrows = listOf(MotionArrow(Offset(96f, 54f), Offset(96f, 88f), bidirectional = true))
+            )
+
+            "wall-sit" -> wallSitHoldPose(breath)
+
+            "standing-calf-raise" -> lerpPose(
+                calfRaiseDownPose(),
+                calfRaiseUpPose(),
+                pingPong
+            ).copy(
+                arrows = listOf(MotionArrow(Offset(80f, 94f), Offset(80f, 68f), bidirectional = true))
+            )
+
+            "cycling" -> cyclingPose(p)
+
+            "badminton" -> lerpPose(
+                badmintonReadyPose(),
+                badmintonSmashPose(),
+                pingPong
+            ).copy(
+                arrows = listOf(MotionArrow(Offset(62f, 24f), Offset(94f, 34f), bidirectional = true))
+            )
+
+            "swimming" -> swimmingPose(p)
+
+            "futsal-soccer" -> lerpPose(
+                futsalWindupPose(),
+                futsalKickPose(),
+                pingPong
+            ).copy(
+                arrows = listOf(MotionArrow(Offset(74f, 92f), Offset(104f, 84f), bidirectional = false))
             )
 
             else -> lerpPose(standSidePose(ActiveZone.LEGS_GLUTES, false), squatDownPose(PoseProp.NONE), pingPong)
@@ -1209,5 +1359,300 @@ object ExerciseMotionData {
         backHand = Offset(59f, 12f),
         frontElbow = Offset(67f, 26f),
         frontHand = Offset(61f, 12f)
+    )
+
+    // ==================== 12 NEW EXERCISE POSES ====================
+
+    private fun childsPoseHold(breath: Float): HumanPose {
+        val micro = (breath - 0.5f) * 1.8f
+        return HumanPose(
+            head = Offset(72f, 92f + micro * 0.5f),
+            neck = Offset(64f, 88f + micro * 0.6f),
+            shoulder = Offset(59f, 86f + micro),
+            hip = Offset(34f, 82f + micro * 0.4f),
+            backElbow = Offset(77f, 97f),
+            backHand = Offset(98f, 99f),
+            frontElbow = Offset(80f, 98f),
+            frontHand = Offset(102f, 100f),
+            backKnee = Offset(48f, 100f),
+            backFoot = Offset(24f, 101f),
+            frontKnee = Offset(52f, 101f),
+            frontFoot = Offset(27f, 102f),
+            spineBend = Offset(0f, -6f - micro),
+            activeZone = ActiveZone.BACK_SHOULDERS,
+            isIsometric = true,
+            breathPulse = breath
+        )
+    }
+
+    private fun birdDogPose(frontExtends: Boolean) = HumanPose(
+        head = Offset(83f, 58f),
+        neck = Offset(77f, 63f),
+        shoulder = Offset(72f, 65f),
+        hip = Offset(44f, 67f),
+        backElbow = if (frontExtends) Offset(70f, 83f) else Offset(88f, 61f),
+        backHand = if (frontExtends) Offset(71f, 101f) else Offset(104f, 57f),
+        frontElbow = if (frontExtends) Offset(89f, 62f) else Offset(74f, 84f),
+        frontHand = if (frontExtends) Offset(106f, 58f) else Offset(75f, 102f),
+        backKnee = if (frontExtends) Offset(28f, 66f) else Offset(43f, 99f),
+        backFoot = if (frontExtends) Offset(12f, 64f) else Offset(25f, 100f),
+        frontKnee = if (frontExtends) Offset(45f, 100f) else Offset(29f, 67f),
+        frontFoot = if (frontExtends) Offset(28f, 101f) else Offset(13f, 65f),
+        activeZone = ActiveZone.CORE
+    )
+
+    private fun hamstringStretchHold(breath: Float): HumanPose {
+        val micro = (breath - 0.5f) * 1.4f
+        return HumanPose(
+            head = Offset(78f, 40f + micro),
+            neck = Offset(72f, 46f + micro),
+            shoulder = Offset(66f, 50f + micro),
+            hip = Offset(46f, 65f),
+            backElbow = Offset(68f, 62f + micro),
+            backHand = Offset(66f, 74f + micro),
+            frontElbow = Offset(70f, 64f + micro),
+            frontHand = Offset(76f, 78f + micro),
+            backKnee = Offset(49f, 84f),
+            backFoot = Offset(44f, 102f),
+            frontKnee = Offset(68f, 82f),
+            frontFoot = Offset(86f, 99f),
+            activeZone = ActiveZone.LEGS_GLUTES,
+            isIsometric = true,
+            breathPulse = breath
+        )
+    }
+
+    private fun shoulderStretchCrossPose() = frontStandClosedPose(ActiveZone.BACK_SHOULDERS).copy(
+        backElbow = Offset(48f, 47f),
+        backHand = Offset(66f, 45f),
+        frontElbow = Offset(72f, 49f),
+        frontHand = Offset(54f, 47f)
+    )
+
+    private fun shoulderStretchOpenPose() = frontStandClosedPose(ActiveZone.BACK_SHOULDERS).copy(
+        backElbow = Offset(35f, 40f),
+        backHand = Offset(19f, 36f),
+        frontElbow = Offset(85f, 40f),
+        frontHand = Offset(101f, 36f)
+    )
+
+    private fun chairDipTopPose() = HumanPose(
+        head = Offset(54f, 37f),
+        neck = Offset(52f, 45f),
+        shoulder = Offset(51f, 50f),
+        hip = Offset(55f, 74f),
+        backElbow = Offset(40f, 60f),
+        backHand = Offset(34f, 70f),
+        frontElbow = Offset(42f, 61f),
+        frontHand = Offset(36f, 71f),
+        backKnee = Offset(78f, 76f),
+        backFoot = Offset(82f, 101f),
+        frontKnee = Offset(81f, 77f),
+        frontFoot = Offset(86f, 102f),
+        activeZone = ActiveZone.CHEST_ARMS,
+        prop = PoseProp.CHAIR_BENCH_LEFT
+    )
+
+    private fun chairDipBottomPose() = chairDipTopPose().copy(
+        head = Offset(55f, 51f),
+        neck = Offset(53f, 59f),
+        shoulder = Offset(52f, 64f),
+        hip = Offset(56f, 86f),
+        backElbow = Offset(36f, 57f),
+        frontElbow = Offset(38f, 58f),
+        backKnee = Offset(78f, 78f),
+        frontKnee = Offset(81f, 79f)
+    )
+
+    private fun pikePushUpTopPose() = HumanPose(
+        head = Offset(75f, 64f),
+        neck = Offset(71f, 58f),
+        shoulder = Offset(67f, 55f),
+        hip = Offset(49f, 38f),
+        backElbow = Offset(75f, 77f),
+        backHand = Offset(83f, 101f),
+        frontElbow = Offset(79f, 78f),
+        frontHand = Offset(87f, 102f),
+        backKnee = Offset(35f, 70f),
+        backFoot = Offset(24f, 101f),
+        frontKnee = Offset(39f, 71f),
+        frontFoot = Offset(28f, 102f),
+        activeZone = ActiveZone.BACK_SHOULDERS
+    )
+
+    private fun pikePushUpBottomPose() = pikePushUpTopPose().copy(
+        head = Offset(84f, 86f),
+        neck = Offset(77f, 78f),
+        shoulder = Offset(72f, 74f),
+        hip = Offset(51f, 45f),
+        backElbow = Offset(68f, 87f),
+        frontElbow = Offset(72f, 88f)
+    )
+
+    private fun wallSitHoldPose(breath: Float): HumanPose {
+        val micro = (breath - 0.5f) * 1.1f
+        return HumanPose(
+            head = Offset(40f, 34f + micro),
+            neck = Offset(40f, 43f + micro),
+            shoulder = Offset(40f, 48f + micro),
+            hip = Offset(41f, 75f),
+            backElbow = Offset(52f, 58f + micro),
+            backHand = Offset(66f, 58f + micro),
+            frontElbow = Offset(54f, 59f + micro),
+            frontHand = Offset(68f, 59f + micro),
+            backKnee = Offset(68f, 76f),
+            backFoot = Offset(68f, 101f),
+            frontKnee = Offset(72f, 77f),
+            frontFoot = Offset(72f, 102f),
+            activeZone = ActiveZone.LEGS_GLUTES,
+            prop = PoseProp.WALL,
+            isIsometric = true,
+            breathPulse = breath
+        )
+    }
+
+    private fun calfRaiseDownPose() = standSidePose(ActiveZone.LEGS_GLUTES, armsForward = false)
+
+    private fun calfRaiseUpPose() = HumanPose(
+        head = Offset(58f, 16f),
+        neck = Offset(58f, 25f),
+        shoulder = Offset(58f, 30f),
+        hip = Offset(58f, 57f),
+        backElbow = Offset(55f, 45f),
+        backHand = Offset(58f, 57f),
+        frontElbow = Offset(57f, 46f),
+        frontHand = Offset(61f, 58f),
+        backKnee = Offset(56f, 77f),
+        backFoot = Offset(56f, 96f),
+        frontKnee = Offset(61f, 77f),
+        frontFoot = Offset(62f, 96f),
+        activeZone = ActiveZone.LEGS_GLUTES
+    )
+
+    private fun cyclingPose(phase01: Float): HumanPose {
+        val angle = phase01 * 2f * PI.toFloat()
+        val crankR = 8.5f
+        val crankCenter = Offset(58f, 84f)
+        val frontFoot = Offset(
+            crankCenter.x + cos(angle) * crankR,
+            crankCenter.y + sin(angle) * crankR
+        )
+        val backFoot = Offset(
+            crankCenter.x + cos(angle + PI.toFloat()) * crankR,
+            crankCenter.y + sin(angle + PI.toFloat()) * crankR
+        )
+        val frontKnee = Offset(54f + cos(angle) * 5.5f, 64f + sin(angle) * 5.5f)
+        val backKnee = Offset(52f + cos(angle + PI.toFloat()) * 5.5f, 64f + sin(angle + PI.toFloat()) * 5.5f)
+        return HumanPose(
+            head = Offset(73f, 28f),
+            neck = Offset(67f, 35f),
+            shoulder = Offset(63f, 39f),
+            hip = Offset(44f, 60f),
+            backElbow = Offset(73f, 46f),
+            backHand = Offset(82f, 49f),
+            frontElbow = Offset(75f, 47f),
+            frontHand = Offset(84f, 50f),
+            backKnee = backKnee,
+            backFoot = backFoot,
+            frontKnee = frontKnee,
+            frontFoot = frontFoot,
+            activeZone = ActiveZone.LEGS_GLUTES,
+            prop = PoseProp.BIKE,
+            ropePhase = phase01
+        )
+    }
+
+    private fun badmintonReadyPose() = HumanPose(
+        head = Offset(56f, 27f),
+        neck = Offset(55f, 36f),
+        shoulder = Offset(55f, 41f),
+        hip = Offset(52f, 67f),
+        backElbow = Offset(42f, 52f),
+        backHand = Offset(34f, 44f),
+        frontElbow = Offset(68f, 49f),
+        frontHand = Offset(78f, 39f),
+        backKnee = Offset(42f, 84f),
+        backFoot = Offset(35f, 102f),
+        frontKnee = Offset(66f, 83f),
+        frontFoot = Offset(70f, 102f),
+        activeZone = ActiveZone.CHEST_ARMS,
+        prop = PoseProp.RACKET
+    )
+
+    private fun badmintonSmashPose() = HumanPose(
+        head = Offset(58f, 24f),
+        neck = Offset(57f, 33f),
+        shoulder = Offset(57f, 38f),
+        hip = Offset(54f, 64f),
+        backElbow = Offset(44f, 53f),
+        backHand = Offset(38f, 64f),
+        frontElbow = Offset(66f, 25f),
+        frontHand = Offset(78f, 16f),
+        backKnee = Offset(44f, 82f),
+        backFoot = Offset(36f, 101f),
+        frontKnee = Offset(68f, 81f),
+        frontFoot = Offset(74f, 101f),
+        activeZone = ActiveZone.CHEST_ARMS,
+        prop = PoseProp.RACKET
+    )
+
+    private fun swimmingPose(phase01: Float): HumanPose {
+        val a = phase01 * 2f * PI.toFloat()
+        val fStrokeX = 76f + cos(a) * 18f
+        val fStrokeY = 66f + sin(a) * 16f
+        val bStrokeX = 76f + cos(a + PI.toFloat()) * 18f
+        val bStrokeY = 66f + sin(a + PI.toFloat()) * 16f
+        val kick = sin(a * 2f) * 6.5f
+        return HumanPose(
+            head = Offset(84f, 61f),
+            neck = Offset(77f, 64f),
+            shoulder = Offset(71f, 66f),
+            hip = Offset(44f, 68f),
+            backElbow = Offset((71f + bStrokeX) * 0.5f, (66f + bStrokeY) * 0.5f - 4f),
+            backHand = Offset(bStrokeX, bStrokeY),
+            frontElbow = Offset((71f + fStrokeX) * 0.5f, (66f + fStrokeY) * 0.5f - 4f),
+            frontHand = Offset(fStrokeX, fStrokeY),
+            backKnee = Offset(29f, 70f - kick * 0.5f),
+            backFoot = Offset(14f, 72f - kick),
+            frontKnee = Offset(30f, 70f + kick * 0.5f),
+            frontFoot = Offset(15f, 72f + kick),
+            activeZone = ActiveZone.BACK_SHOULDERS,
+            prop = PoseProp.WATER_WAVES,
+            ropePhase = phase01
+        )
+    }
+
+    private fun futsalWindupPose() = HumanPose(
+        head = Offset(57f, 24f),
+        neck = Offset(56f, 33f),
+        shoulder = Offset(55f, 38f),
+        hip = Offset(52f, 64f),
+        backElbow = Offset(67f, 47f),
+        backHand = Offset(76f, 44f),
+        frontElbow = Offset(42f, 50f),
+        frontHand = Offset(33f, 56f),
+        backKnee = Offset(54f, 83f),
+        backFoot = Offset(54f, 102f),
+        frontKnee = Offset(42f, 79f),
+        frontFoot = Offset(28f, 90f),
+        activeZone = ActiveZone.LEGS_GLUTES,
+        prop = PoseProp.BALL
+    )
+
+    private fun futsalKickPose() = HumanPose(
+        head = Offset(55f, 24f),
+        neck = Offset(54f, 33f),
+        shoulder = Offset(53f, 38f),
+        hip = Offset(52f, 64f),
+        backElbow = Offset(42f, 50f),
+        backHand = Offset(34f, 56f),
+        frontElbow = Offset(66f, 48f),
+        frontHand = Offset(76f, 44f),
+        backKnee = Offset(52f, 83f),
+        backFoot = Offset(52f, 102f),
+        frontKnee = Offset(68f, 78f),
+        frontFoot = Offset(82f, 92f),
+        activeZone = ActiveZone.LEGS_GLUTES,
+        prop = PoseProp.BALL
     )
 }
